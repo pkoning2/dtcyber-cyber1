@@ -320,6 +320,7 @@ static void consoleConnect(NetFet *np, int index, void *arg);
 static void consoleUpdateStatus (void);
 static u64 consoleNowUs (void);
 static void consoleWordTime (u32 us);
+static void consoleDropWord (void);
 
 /*
 **  ----------------
@@ -611,7 +612,7 @@ static FcStatus consoleFunc(PpWord funcCode)
         break;
         }
 
-    wordPending = FALSE;
+    consoleDropWord ();
     activeDevice->fcode = funcCode;
     return(FcAccepted);
     }
@@ -850,7 +851,7 @@ static void consoleIo(void)
 **------------------------------------------------------------------------*/
 static void consoleActivate(void)
     {
-    wordPending = FALSE;
+    consoleDropWord ();
     }
 
 /*--------------------------------------------------------------------------
@@ -863,7 +864,29 @@ static void consoleActivate(void)
 **------------------------------------------------------------------------*/
 static void consoleDisconnect(void)
     {
-    wordPending = FALSE;
+    consoleDropWord ();
+    }
+
+/*--------------------------------------------------------------------------
+**  Purpose:        Abandon a word being held for pacing
+**
+**  Parameters:     Name        Description.
+**
+**  Returns:        Nothing.
+**
+**  Called when the PP changes the channel state (function, activate or
+**  disconnect).  If a word is still being held, release the channel too;
+**  otherwise the stale full flag would stay set with no function that
+**  would ever clear it, and the PP would hang on its next output.
+**
+**------------------------------------------------------------------------*/
+static void consoleDropWord (void)
+    {
+    if (wordPending)
+        {
+        wordPending = FALSE;
+        activeChannel->full = FALSE;
+        }
     }
 
 /*--------------------------------------------------------------------------
