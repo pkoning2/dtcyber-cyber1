@@ -32,6 +32,11 @@ Review of the logic modules in this directory against the 60042700 schematic pag
 | ne | removed the redundant undriven `p10` port; `p10_tp2` is the single collapsed net for P10 and triangle 2 |
 | nb | `u12` changed from g3 to g4 with `d => t1` (NOT P6), the fourth input to the NAND feeding P15 |
 | jb | `u8` and `u10` (tri 6 and tri 5 latch22) data changed from `t1` (NOT P6) to `t6` (NOT P25); the bottom pair of data inputs is NOT P25 and P26 |
+| ic | `u6` input `p8` -> `p6` (g2 a) |
+| il | `tp6 <= t1` -> `tp6 <= t2` |
+| jg | `u6` changed from g3 to g4 with `d => p13`; `u19` `y2 => d` -> `y => d` (D = NAND(P8, NOT P11)); `p13` port added |
+| kx | `u19` `y2 => d` -> `y => d`; spurious `u8` inverter with no output removed |
+| kr | krslice: `j <= t6` (t6 = NAND(t4,t5)). The P20/P9 block no longer uses krslice: written out in `kr` one element per circle or square (inv2 for P20 with y2 = A, inv2 for P9 with y2 = square 23, NAND circles 45/24/21, H = NAND3 with M, circle 19 = NOT H to P8, square 64 to P27 with tri 6, P10 = H). D takes circle 45 through its own NAND stage. D's second input is N on the page; N and M are the same net (split for fan-out), so the model uses M |
 
 All edited files and `we.vhd` compile with GHDL after `cyberdefs.vhd` (`/Users/pkoning/bin/ghdl/bin/ghdl -a --std=93c`). This is a syntax and type check only. Nothing has been simulated.
 
@@ -39,7 +44,10 @@ All edited files and `we.vhd` compile with GHDL after `cyberdefs.vhd` (`/Users/p
 
 - pw: both P19 NAND3s have identical inputs (square 51, P19, D) and collapse to one gate.
 - mg: P18 = NAND(P1, A) matches; t14 = P1 because `inv2` `y2` equals its input.
-- nc: F and G are both NAND(D,E) and collapse to `g`.
+- nc: F and G are both NAND(D,E) and collapse to `g`. P16 is also a 2-input NAND (from below left and right) and matches P14.
+- tj: P14 is also a 2-input NAND (circles 12 and 9) and matches P12.
+- an: the defect was a drawing error; P16 is taken as correct, so `u16 a => p16` stays.
+- hq: the flagged missing block is a test signal generator and is not needed.
 - jx: M and P are both NOT P12; tri 4 and P20 share one net.
 - it, qi: `inv2` `y2` chains match the page.
 - hs, iy, jr, np, rh: full element traces match.

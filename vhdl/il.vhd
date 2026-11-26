@@ -97,7 +97,7 @@ begin -- gates
     a => p19,
     y => t1);
 
-  tp6 <= t1;
+  tp6 <= t2;
 
   u2 : rsflop port map (
     r => p20,

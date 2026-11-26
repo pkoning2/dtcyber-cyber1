@@ -150,10 +150,6 @@ begin -- gates
     y => t6);
 
 
-  u8 : inv port map (
-    a => p23);
-
-
   u9 : inv port map (
     a => p23,
     y => t7);
@@ -216,7 +212,7 @@ begin -- gates
   u19 : g2 port map (
     a => p8,
     b => t12,
-    y2 => d);
+    y => d);
 
 
   u20 : g2 port map (

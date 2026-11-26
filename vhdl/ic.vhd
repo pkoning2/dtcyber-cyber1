@@ -142,7 +142,7 @@ begin -- gates
   tp6 <= f;
 
   u6 : g2 port map (
-    a => p8,
+    a => p6,
     b => g,
     y => l);
 

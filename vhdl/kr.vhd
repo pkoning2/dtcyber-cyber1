@@ -97,6 +97,8 @@ begin -- gates
     y => q,
     y2 => qb);
 
+  j <= t6;
+
 
 
 end gates;
@@ -154,6 +156,14 @@ architecture gates of kr is
 
   end component;
 
+  component inv2
+    port (
+      a : in  logicsig;
+      y : out logicsig;
+      y2 : out logicsig);
+
+  end component;
+
   component krslice
     port (
       a : in  logicsig;
@@ -176,10 +186,17 @@ architecture gates of kr is
   signal m : logicsig;
   signal n : logicsig;
   signal t1 : logicsig;
-  signal t2 : logicsig;
   signal t3 : logicsig;
   signal t4 : logicsig;
   signal t5 : logicsig;
+  signal sA : logicsig;
+  signal s41 : logicsig;
+  signal s26 : logicsig;
+  signal s23 : logicsig;
+  signal s45 : logicsig;
+  signal k4 : logicsig;
+  signal k5 : logicsig;
+  signal n19 : logicsig;
 
 begin -- gates
   u1 : inv port map (
@@ -217,19 +234,61 @@ begin -- gates
   p16_tp1 <= e;
   tp2 <= m;
 
-  u5 : krslice port map (
+  -- P20/P9 block, one element per circle or square on the page, so that
+  -- each stage delay is modelled. Page 29, K-U, LS 63053700 F.
+  -- P20 -> square 41 (NOT P20); its inv2 y2 is circle 44 = A (= P20).
+  u5a : inv2 port map (
     a => p20,
-    b => p9,
-    m => m,
-    g => t2,
-    j => h,
-    q => p8,
-    qb => p27_tp6);
+    y => s41,
+    y2 => sA);
+
+  -- P9 -> circle 26 (NOT P9); square 23 = P9 (inv2 y2).
+  u5b : inv2 port map (
+    a => p9,
+    y => s26,
+    y2 => s23);
+
+  -- circle 45 = NAND(A, square 23) = NAND(P20, P9)
+  u5c : g2 port map (
+    a => sA,
+    b => s23,
+    y => s45);
+
+  -- circle 24 = NAND(square 23, square 41)
+  u5d : g2 port map (
+    a => s23,
+    b => s41,
+    y => k4);
+
+  -- circle 21 = NAND(circle 26, A)
+  u5e : g2 port map (
+    a => s26,
+    b => sA,
+    y => k5);
+
+  -- square H = NAND3(circle 24, circle 21, M)
+  u5f : g3 port map (
+    a => k4,
+    b => k5,
+    c => m,
+    y => h);
+
+  -- circle 19 = NOT H, drives P8 and square 64
+  u5g : inv port map (
+    a => h,
+    y => n19);
+
+  p8 <= n19;
+
+  -- square 64 = NOT circle 19 = H, drives P27 (triangle 6)
+  u5g2 : inv port map (
+    a => n19,
+    y => p27_tp6);
 
   p10 <= h;
 
   u6 : g2 port map (
-    a => t2,
+    a => s45,
     b => m,
     y => d);
 

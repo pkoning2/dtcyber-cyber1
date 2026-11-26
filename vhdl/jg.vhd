@@ -28,6 +28,7 @@ entity jg is
       p8 : in  logicsig;
       p9 : in  logicsig;
       p11 : in  logicsig;
+      p13 : in  logicsig;
       p14 : in  logicsig;
       p19 : in  logicsig;
       p20 : in  logicsig;
@@ -58,6 +59,17 @@ architecture gates of jg is
       a : in  logicsig;
       b : in  logicsig;
       c : in  logicsig;
+      y : out logicsig;
+      y2 : out logicsig);
+
+  end component;
+
+  component g4
+    port (
+      a : in  logicsig;
+      b : in  logicsig;
+      c : in  logicsig;
+      d : in  logicsig;
       y : out logicsig;
       y2 : out logicsig);
 
@@ -124,10 +136,11 @@ begin -- gates
     y => t4);
 
 
-  u6 : g3 port map (
+  u6 : g4 port map (
     a => t1,
     b => t3,
     c => t4,
+    d => p13,
     y => p1_tp1);
 
 
@@ -201,7 +214,7 @@ begin -- gates
   u19 : g2 port map (
     a => p8,
     b => t12,
-    y2 => d);
+    y => d);
 
 
   u20 : g2 port map (
