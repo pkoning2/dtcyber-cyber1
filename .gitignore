@@ -11,7 +11,6 @@ listings
 wxversion.h
 pterm.pkg
 pterm*.dmg
-vhdl/work-obj93.cf
 DD6603_C*
 LP1612_C*
 LP5xx_*
@@ -21,3 +20,6 @@ nl/pterm.mo
 dtoper
 dtcyber
 *.trc
+build
+__pycache__
+faa

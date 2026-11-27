@@ -1,0 +1,7 @@
+*.o
+work-obj93.cf
+cdc6600.vhd
+chassis*.vhd
+*.ghw
+cdc_tb
+cdc_tb2
