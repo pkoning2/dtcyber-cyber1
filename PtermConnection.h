@@ -116,6 +116,13 @@ private:
     void dataCallback (void);
     void endGsw (void);
     
+    // The receive thread and the SDL audio callback thread both run code
+    // in this class, but wxWidgets objects belong to the main thread.
+    // These route the call there when we are not already on it.
+    void OwnerSendKey (int key);
+    void OwnerEnableSaveAudio (void);
+    void OwnerClearGswFile (void);
+
     int AssembleNiuWord (void);
     int AssembleAsciiWord (void);
     int AssembleAutoWord (void);

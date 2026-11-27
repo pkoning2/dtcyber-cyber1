@@ -247,7 +247,51 @@ void PtermHostConnection::endGsw (void)
     {
         m_gswActive = m_gswStarted = false;
         ptermCloseGsw ();
-        m_owner->m_gswFile = wxString ();
+        OwnerClearGswFile ();
+    }
+}
+
+// The three routines below are the only places where code that can run on
+// the receive thread (or, by way of NextGswWord, on the SDL audio callback
+// thread) touches the frame.  wxWidgets objects -- menus, timers, the
+// strings the GUI reads -- may only be used from the main thread, so when
+// we are somewhere else the work is queued for the main thread instead.
+// CallAfter is documented as safe to call from another thread, and drops
+// the queued call if the frame is destroyed first.
+
+void PtermHostConnection::OwnerSendKey (int key)
+{
+    if (wxThread::IsMain ())
+    {
+        m_owner->ptermSendKey1 (key);
+    }
+    else
+    {
+        m_owner->CallAfter (&PtermFrame::ptermSendKey1, key);
+    }
+}
+
+void PtermHostConnection::OwnerEnableSaveAudio (void)
+{
+    if (wxThread::IsMain ())
+    {
+        m_owner->EnableSaveAudioItem ();
+    }
+    else
+    {
+        m_owner->CallAfter (&PtermFrame::EnableSaveAudioItem);
+    }
+}
+
+void PtermHostConnection::OwnerClearGswFile (void)
+{
+    if (wxThread::IsMain ())
+    {
+        m_owner->ClearGswFile ();
+    }
+    else
+    {
+        m_owner->CallAfter (&PtermFrame::ClearGswFile);
     }
 }
 
@@ -324,7 +368,7 @@ void PtermHostConnection::dataCallback (void)
             
         if (i == RINGXOFF1 || i == RINGXOFF2)
         {
-            m_owner->ptermSendKey1 (xofkey);
+            OwnerSendKey (xofkey);
         }
     }
     if (!IsEmpty ())
@@ -414,7 +458,7 @@ int PtermHostConnection::AssembleAutoWord (void)
         (buf[2] & 0300) == 0300)
     {
         m_connMode = niu;
-        m_owner->menuFile->Enable (Pterm_SaveAudio, true);
+        OwnerEnableSaveAudio ();
         return AssembleNiuWord ();
     }
     else
@@ -510,12 +554,12 @@ int PtermHostConnection::NextRingWord (void)
     debug ("consumed word %07o, ring count now %d", word, i);
     if (i < RINGXOFF1 && m_owner->m_pendingEcho != -1)
     {
-        m_owner->ptermSendKey1 (m_owner->m_pendingEcho);
+        OwnerSendKey (m_owner->m_pendingEcho);
         m_owner->m_pendingEcho = -1;
     }
     if (i == RINGXON1 || i == RINGXON2)
     {
-        m_owner->ptermSendKey1 (xonkey);
+        OwnerSendKey (xonkey);
     }
 
     return word;

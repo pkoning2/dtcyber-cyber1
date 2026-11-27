@@ -4001,6 +4001,24 @@ void PtermFrame::ptermSetName (wxString &winName)
     SetTitle (str);
 }
 
+// Enable the "Save GSW Audio" item, now that we know this is a classic
+// connection.  Always runs on the main thread: the network thread that
+// works this out asks for it through CallAfter.
+void PtermFrame::EnableSaveAudioItem (void)
+{
+    if (menuFile != NULL)
+    {
+        menuFile->Enable (Pterm_SaveAudio, true);
+    }
+}
+
+// Forget the pending GSW audio file name.  Same story as above: the
+// network thread reaches this through CallAfter.
+void PtermFrame::ClearGswFile (void)
+{
+    m_gswFile = wxString ();
+}
+
 void PtermFrame::ptermSetStatus (wxString &str)
 {
     if (m_statusBar != NULL)

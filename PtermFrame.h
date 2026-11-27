@@ -222,6 +222,10 @@ public:
         return (m_conn == NULL) && !m_mtutorBoot;
     }
     void ptermSetStatus(wxString &str);
+    // Reached from the network and audio threads through CallAfter;
+    // see PtermHostConnection.
+    void EnableSaveAudioItem(void);
+    void ClearGswFile(void);
     void ptermShowTrace();
     void trace(const wxString &) const;
     void trace(const char *, ...) const;
