@@ -589,18 +589,28 @@ const char *dtNowString (void)
     SYSTEMTIME tv;
     
     GetLocalTime (&tv);
+#ifdef TsDate
     GetDateFormatA (LOCALE_SYSTEM_DEFAULT, 0, &tv, 
                     "yy'/'MM'/'dd' '", &ts[0], 10);
     GetTimeFormatA (LOCALE_SYSTEM_DEFAULT, 0, &tv, 
                     "HH'.'mm'.'ss", &ts[9], 10);
+#else
+    GetTimeFormatA (LOCALE_SYSTEM_DEFAULT, 0, &tv, 
+                    "HH'.'mm'.'ss", &ts[0], 10);
+#endif
     sprintf (us, ".%03d.", tv.wMilliseconds);
 #else
     struct timeval tv;
     struct tm tmbuf;
 
     gettimeofday (&tv, NULL);
+#ifdef TsDate
     strftime (ts, sizeof (ts) - 1, "%y/%m/%d %H.%M.%S.", 
               localtime_r (&tv.tv_sec, &tmbuf));
+#else
+    strftime (ts, sizeof (ts) - 1, "%H.%M.%S.", 
+              localtime_r (&tv.tv_sec, &tmbuf));
+#endif
     sprintf (us, "%06d.", (int)tv.tv_usec);
 #endif
     strcat (ts, us);
