@@ -8,6 +8,7 @@ import os
 # Filename, commas, crlf.  Special hack: crlf == 0 (not False) means
 # do only dates and only the first match.
 files = ( ( "pterm-info.plist", False, False ),
+          ( "pterm-distribution.plist", False, False ),
           ( "Pterm.pmdoc/01pterm.xml", False, False ),
           ( "pterm.spec", False, False ),
           ( "pterm.iss", False, True ),
