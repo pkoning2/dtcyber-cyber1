@@ -173,6 +173,13 @@ PtermHostConnection::~PtermHostConnection ()
         ptermCloseGsw ();
         m_owner->m_gswFile = wxString ();
     }
+
+    // Stop the data callback before closing.  Closing the socket makes
+    // the receive thread notice the connection drop, and it reports that
+    // by calling back into this object -- which is exactly what we are
+    // in the middle of destroying.  dtClose does not return until that
+    // thread has finished, so once we are past it nothing refers to us.
+    m_portset.dataCallBack = NULL;
     dtClose (m_fet, TRUE);
     m_fet = NULL;
 }

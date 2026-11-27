@@ -523,15 +523,53 @@ void dtClose (NetFet *fet, bool hard)
     */
     if (useThread)
         {
+        pthread_t rcvThread = fet->dataThread;
+        bool rcvValid = fet->dataThreadValid;
+        bool rcvIsSelf = rcvValid &&
+            dtThreadIdEqual (fet->dataThreadId, dtThreadSelf ());
+
+        /*
+        **  Note that the thread identity has to be copied out of the FET
+        **  before the semaphores are posted: the receive thread frees the
+        **  FET as soon as it sees the receive semaphore.
+        */
         sem_post (ssemp (fet));
         sem_post (rsemp (fet));
-        }
 
-    /*
-    **  If there are no threads, (listen FET), free the FET here.
-    */
-    if (!useThread)
+        /*
+        **  Wait for the receive thread to finish.
+        **
+        **  This matters because that thread calls the portset data
+        **  callback, and both the callback argument and the NetPortSet
+        **  itself typically live inside an object that the caller deletes
+        **  the moment dtClose returns.  Without the wait, the callback can
+        **  still be running -- or about to start -- on memory that has
+        **  already been freed and reused.
+        **
+        **  The exception is the disconnect path, where the receive thread
+        **  calls dtClose from inside that very callback.  A thread cannot
+        **  join itself, and no wait is needed there: once dtClose returns
+        **  the receive thread touches only the FET, never the portset or
+        **  the callback argument.  Detach it so its resources are still
+        **  reclaimed, since nobody will ever join it.
+        */
+        if (rcvValid)
+            {
+            if (rcvIsSelf)
+                {
+                dtThreadDetach (rcvThread);
+                }
+            else
+                {
+                dtThreadJoin (rcvThread);
+                }
+            }
+        }
+    else
         {
+        /*
+        **  If there are no threads, (listen FET), free the FET here.
+        */
         free (fet);
         }
     }
@@ -1054,7 +1092,11 @@ NetFet * dtNewFet (int connFd, NetPortSet *ps, bool listen)
     */
     if (rsize > 0)
         {
-        rc = dtCreateThread (dtDataThread, fet, NULL);
+        /*
+        **  The receive thread is created joinable (rather than detached)
+        **  so that dtClose can wait for it.  See the comment there.
+        */
+        rc = dtCreateThread (dtDataThread, fet, &fet->dataThread);
         if (rc != 0)
             {
             dtErrno = rc;
@@ -1062,6 +1104,7 @@ NetFet * dtNewFet (int connFd, NetPortSet *ps, bool listen)
             dtClose (fet, TRUE);
             return NULL;
             }
+        fet->dataThreadValid = TRUE;
         }
     if (tsize > 0)
         {
@@ -1254,6 +1297,12 @@ static dtThreadFun (dtDataThread, param)
     NetFet *np = (NetFet *) param;
     NetPortSet *ps = np->ps;
     int bytes = 0;
+
+    /*
+    **  Publish our identity so dtClose can tell whether it is being
+    **  called from this thread (the disconnect path) or another one.
+    */
+    np->dataThreadId = dtThreadSelf ();
 #ifndef _WIN32
     struct pollfd pfd;
 #ifdef __APPLE__
@@ -1664,14 +1713,19 @@ NetFet * dtAcceptSocket (int connFd, NetPortSet *ps)
 **------------------------------------------------------------------------*/
 static void dtCloseSocket (int connFd, bool hard)
     {
-#if defined(_WIN32)
     (void) hard;   //  Nop Operation; Suppress C4100 Compiler Warning
+    /*
+    **  Always shut the socket down, not just on a graceful close.
+    **  Besides telling the peer we are done, this is what releases a
+    **  thread that is parked in recv () on this socket.  A plain close ()
+    **  does not: the blocked call holds its own reference to the open
+    **  file, so it keeps waiting until the peer happens to send or close.
+    */
+#if defined(_WIN32)
+    shutdown (connFd, SD_BOTH);
     closesocket (connFd);
 #else
-    if (!hard)
-        {
-        shutdown (connFd, SHUT_RDWR);
-        }
+    shutdown (connFd, SHUT_RDWR);
     close (connFd);
 #endif
     }

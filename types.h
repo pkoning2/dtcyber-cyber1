@@ -31,6 +31,17 @@ typedef HANDLE sem_t;
 #define sem_destroy(ps) CloseHandle (*(ps))
 typedef HANDLE pthread_t;
 #define pthread_join(t, rp) WaitForSingleObject (t, INFINITE)
+/*
+**  Thread identity, and join/detach that also release the OS handle.
+**  On Windows a pthread_t is the thread HANDLE, which is not the same
+**  thing as the thread id, so the identity is carried separately.
+*/
+typedef DWORD dtThreadId;
+#define dtThreadSelf()          GetCurrentThreadId ()
+#define dtThreadIdEqual(a, b)   ((a) == (b))
+#define dtThreadJoin(t)         do { WaitForSingleObject ((t), INFINITE); \
+                                     CloseHandle (t); } while (0)
+#define dtThreadDetach(t)       CloseHandle (t)
 #else
 #include <stdbool.h>
 #include <netinet/in.h>
@@ -38,6 +49,11 @@ typedef HANDLE pthread_t;
 #include <unistd.h>
 #include <pthread.h>
 #include <semaphore.h>
+typedef pthread_t dtThreadId;
+#define dtThreadSelf()          pthread_self ()
+#define dtThreadIdEqual(a, b)   pthread_equal ((a), (b))
+#define dtThreadJoin(t)         pthread_join ((t), NULL)
+#define dtThreadDetach(t)       pthread_detach (t)
 #endif
 
 #ifdef _POSIX_ASYNCHRONOUS_IO
@@ -249,6 +265,9 @@ typedef struct NetFet_s
     volatile u8 *sendout;               /* Empty (read) pointer */
     u8          *sendend;               /* End of ring buffer + 1 */
     pthread_t   sendThread;             /* Thread ID of send thread */
+    pthread_t   dataThread;             /* Thread handle of receive thread */
+    volatile dtThreadId dataThreadId;   /* Identity of the receive thread */
+    volatile bool dataThreadValid;      /* TRUE once dataThread is usable */
 #if defined(__APPLE__)
     sem_t       *_rsemp;                /* Allows rcv thread to exit */
     sem_t       *_ssemp;                /* For waking send thread */
