@@ -97,9 +97,9 @@ int ptermOpenGsw (void *user, const char *fn, int fmt)
         return -1;
     }
 
-    // GSW was free, so initialize the SDL sound machinery
-    // First clear out all the current GSW state
-    memset (&gswState, 0, sizeof (gswState));
+    // GSW was free, so initialize the SDL sound machinery.  The state is
+    // built only after the device is open, with the stream locked, because
+    // the audio callback reads it on the SDL audio thread.
         
     if (!audioOpened)
     {
@@ -127,7 +127,10 @@ int ptermOpenGsw (void *user, const char *fn, int fmt)
         audioOpened = TRUE;
     }
         
-    // We're all set up, mark the GSW as in-use
+    // We're all set up, mark the GSW as in-use.  Build the state with the
+    // stream locked, so the callback never sees it half-initialized.
+    SDL_LockAudioStream (audioStream);
+    memset (&gswState, 0, sizeof (gswState));
     gswState.user = user;
     gswState.phaseStep = (double) CRYSTAL / audioSpec.freq;
     gswState.clocksPerWord = audioSpec.freq / 60;
@@ -163,6 +166,7 @@ int ptermOpenGsw (void *user, const char *fn, int fmt)
         }
 #endif
     }
+    SDL_UnlockAudioStream (audioStream);
 
 #ifdef DEBUG
     printf ("sound opened, freq %d format %d channels %d samples %d\n",
@@ -177,22 +181,36 @@ int ptermOpenGsw (void *user, const char *fn, int fmt)
 */
 void ptermCloseGsw (void)
 {
+    SNDFILE *sfile;
+
     gswState.playing = FALSE;
     if (audioStream != NULL)
     {
         SDL_PauseAudioStreamDevice (audioStream);
         SDL_ClearAudioStream (audioStream);
+
+        // The caller is about to destroy the object gswState.user points
+        // at.  Pausing does not promise that a callback already in progress
+        // has finished, but holding the stream lock does: the callback runs
+        // with that lock held.  Clear the owner and the sound file handle
+        // under the lock, and close the file outside it.
+        SDL_LockAudioStream (audioStream);
     }
-    if (gswState.sfile != NULL)
+    gswState.user = NULL;
+    sfile = gswState.sfile;
+    gswState.sfile = NULL;
+    if (audioStream != NULL)
     {
-        sf_close (gswState.sfile);
-        gswState.sfile = NULL;
+        SDL_UnlockAudioStream (audioStream);
+    }
+    if (sfile != NULL)
+    {
+        sf_close (sfile);
 #ifdef DEBUG
         printf ("sound file closed\n");
 #endif
     }
-    
-    gswState.user = NULL;
+
 #ifdef DEBUG
     printf ("sound stopped\n");
 #endif
@@ -262,9 +280,24 @@ static void gswGenerate (int16_t *stream, int len)
     double dph;
     int items;
     void *buf = b;
-    
+    void *user;
+
+    // Read the owner once.  ptermCloseGsw clears it under the stream lock,
+    // which is held here, so it cannot change while we run.  If it is
+    // already gone there is nobody to ask for data: supply silence.
+    user = gswState.user;
+    if (user == NULL)
+    {
+        while (len > 0)
+        {
+            *stream++ = AUDIO_SILENCE;
+            --len;
+        }
+        return;
+    }
+
     items = len;            // Remember the total number requested
-    
+
 #ifdef DEBUG
     printf ("callback %d words\n", len);
 #endif
@@ -278,7 +311,7 @@ static void gswGenerate (int16_t *stream, int len)
             // main code if we've been idle long; if yes, it will stop
             // playing.  "idle long" is defined by the number of callbacks
             // in which we had no data at all.
-            word = ptermNextGswWord (gswState.user, gswState.nodata > MAXIDLE);
+            word = ptermNextGswWord (user, gswState.nodata > MAXIDLE);
             if (word == C_NODATA || word == C_GSWEND)
             {
                 if (len == items)

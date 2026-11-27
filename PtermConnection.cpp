@@ -740,6 +740,13 @@ int PtermHostConnection::NextGswWord (bool idle)
 
 int ptermNextGswWord (void *connection, int idle)
 {
+    // Defence in depth: gswCallback already declines to call us without an
+    // owner, and ptermCloseGsw clears it under the audio lock.  Check
+    // anyway rather than dereference a null pointer on the audio thread.
+    if (connection == NULL)
+    {
+        return C_NODATA;
+    }
     return ((PtermHostConnection *) connection)->NextGswWord (idle != 0);
 }
 
