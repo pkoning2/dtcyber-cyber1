@@ -19,10 +19,22 @@
 #include <sys/time.h>
 #include <unistd.h>
 #endif
-#include <SDL3/SDL.h>
 #include <math.h>
 
 #include <sndfile.h>
+
+// This file works with SDL 3 or SDL 2.  The SDL 3 header is used when it is
+// present; otherwise SDL.h from SDL 2.  PTERM_SDL2 or PTERM_SDL3 forces one
+// (the CMake build does this).
+#ifndef __has_include
+#define __has_include(x) 0
+#endif
+#if defined(PTERM_SDL2) || (!defined(PTERM_SDL3) && !__has_include(<SDL3/SDL.h>))
+#include <SDL.h>
+#else
+#include <SDL3/SDL.h>
+#endif
+#define PT_SDL3 (SDL_MAJOR_VERSION >= 3)
 
 #include "const.h"
 #include "types.h"
@@ -56,14 +68,107 @@ struct gswState_t
 };
 
 struct gswState_t gswState;
+#if PT_SDL3
+// SDL 3 plays through an audio stream that we push data into.
+typedef SDL_AudioStream *ptAudioHandle;
+#define PT_AUDIO_S16 SDL_AUDIO_S16
+#else
+// SDL 2 plays through an audio device whose callback asks for data.
+typedef SDL_AudioDeviceID ptAudioHandle;
+#define PT_AUDIO_S16 AUDIO_S16SYS
+#endif
+
 SDL_AudioSpec audioSpec;
-SDL_AudioStream *audioStream;
+ptAudioHandle audioHandle;
 bool audioOpened;
 #define AUDIO_SILENCE 0             // silence value for signed 16 bit audio
 
+#if PT_SDL3
 static void SDLCALL gswCallback (void *userdata, SDL_AudioStream *astream,
                                  int additional, int total);
+#else
+static void SDLCALL gswCallback (void *userdata, Uint8 *stream, int len);
+#endif
 static void gswGenerate (int16_t *stream, int len);
+
+/*
+**  Thin wrappers over the SDL audio calls that differ between SDL 2 and 3.
+*/
+static bool ptAudioInit (void)
+{
+#if PT_SDL3
+    return SDL_InitSubSystem (SDL_INIT_AUDIO);
+#else
+    return SDL_InitSubSystem (SDL_INIT_AUDIO) == 0;
+#endif
+}
+
+// Open the default playback device with the requested format.  On success,
+// *got is the format in use.  The device is left paused.
+static bool ptAudioOpen (SDL_AudioSpec *req, SDL_AudioSpec *got)
+{
+#if PT_SDL3
+    SDL_SetHint (SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "4096");
+    audioHandle = SDL_OpenAudioDeviceStream (SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
+                                             req, gswCallback, NULL);
+    if (audioHandle == NULL)
+    {
+        return FALSE;
+    }
+    *got = *req;
+    return TRUE;
+#else
+    req->samples = SAMPLES;
+    req->callback = gswCallback;
+    req->userdata = NULL;
+    audioHandle = SDL_OpenAudioDevice (NULL, 0, req, got, 0);
+    if (audioHandle == 0)
+    {
+        return FALSE;
+    }
+    // Opened paused, like an SDL 3 stream device
+    SDL_PauseAudioDevice (audioHandle, 1);
+    return TRUE;
+#endif
+}
+
+static void ptAudioLock (void)
+{
+#if PT_SDL3
+    SDL_LockAudioStream (audioHandle);
+#else
+    SDL_LockAudioDevice (audioHandle);
+#endif
+}
+
+static void ptAudioUnlock (void)
+{
+#if PT_SDL3
+    SDL_UnlockAudioStream (audioHandle);
+#else
+    SDL_UnlockAudioDevice (audioHandle);
+#endif
+}
+
+static void ptAudioStart (void)
+{
+#if PT_SDL3
+    SDL_ResumeAudioStreamDevice (audioHandle);
+#else
+    SDL_PauseAudioDevice (audioHandle, 0);
+#endif
+}
+
+// Stop playback and drop any queued audio
+static void ptAudioStop (void)
+{
+#if PT_SDL3
+    SDL_PauseAudioStreamDevice (audioHandle);
+    SDL_ClearAudioStream (audioHandle);
+#else
+    SDL_PauseAudioDevice (audioHandle, 1);
+#endif
+}
 
 /*
 **  This function assigns the GSW to the specified "user" (a pointer to some
@@ -106,30 +211,26 @@ int ptermOpenGsw (void *user, const char *fn, int fmt)
         // We only open the SDL audio system the first time we come here,
         // because it doesn't seem to appreciate being opened and closed
         // multiple times, at least not on Linux.
-        if (!SDL_InitSubSystem (SDL_INIT_AUDIO))
+        if (!ptAudioInit ())
         {
             fprintf (stderr, "can't initialize sound: %s\n", SDL_GetError ());
             return -1;
         }
-        SDL_SetHint (SDL_HINT_AUDIO_DEVICE_SAMPLE_FRAMES, "4096");
         memset (&req, 0, sizeof (req));
         req.freq = FREQ;
-        req.format = SDL_AUDIO_S16;
+        req.format = PT_AUDIO_S16;
         req.channels = 1;
-        audioStream = SDL_OpenAudioDeviceStream (SDL_AUDIO_DEVICE_DEFAULT_PLAYBACK,
-                                                 &req, gswCallback, NULL);
-        if (audioStream == NULL)
+        if (!ptAudioOpen (&req, &audioSpec))
         {
             fprintf (stderr, "can't open sound: %s\n", SDL_GetError ());
             return -1;
         }
-        audioSpec = req;
         audioOpened = TRUE;
     }
         
     // We're all set up, mark the GSW as in-use.  Build the state with the
     // stream locked, so the callback never sees it half-initialized.
-    SDL_LockAudioStream (audioStream);
+    ptAudioLock ();
     memset (&gswState, 0, sizeof (gswState));
     gswState.user = user;
     gswState.phaseStep = (double) CRYSTAL / audioSpec.freq;
@@ -166,7 +267,7 @@ int ptermOpenGsw (void *user, const char *fn, int fmt)
         }
 #endif
     }
-    SDL_UnlockAudioStream (audioStream);
+    ptAudioUnlock ();
 
 #ifdef DEBUG
     printf ("sound opened, freq %d format %d channels %d samples %d\n",
@@ -184,24 +285,23 @@ void ptermCloseGsw (void)
     SNDFILE *sfile;
 
     gswState.playing = FALSE;
-    if (audioStream != NULL)
+    if (audioOpened)
     {
-        SDL_PauseAudioStreamDevice (audioStream);
-        SDL_ClearAudioStream (audioStream);
+        ptAudioStop ();
 
         // The caller is about to destroy the object gswState.user points
         // at.  Pausing does not promise that a callback already in progress
         // has finished, but holding the stream lock does: the callback runs
         // with that lock held.  Clear the owner and the sound file handle
         // under the lock, and close the file outside it.
-        SDL_LockAudioStream (audioStream);
+        ptAudioLock ();
     }
     gswState.user = NULL;
     sfile = gswState.sfile;
     gswState.sfile = NULL;
-    if (audioStream != NULL)
+    if (audioOpened)
     {
-        SDL_UnlockAudioStream (audioStream);
+        ptAudioUnlock ();
     }
     if (sfile != NULL)
     {
@@ -229,9 +329,9 @@ void ptermStartGsw (void)
         printf ("sound started\n");
 #endif
         gswState.playing = TRUE;
-        if (audioStream != NULL)
+        if (audioOpened)
         {
-            SDL_ResumeAudioStreamDevice (audioStream);
+            ptAudioStart ();
         }
     }
 }
@@ -254,6 +354,7 @@ static int mapvol (int volume)
     return volmap[volume & 7];
 }
 
+#if PT_SDL3
 static void SDLCALL gswCallback (void *userdata, SDL_AudioStream *astream,
                                  int additional, int total)
 {
@@ -271,6 +372,15 @@ static void SDLCALL gswCallback (void *userdata, SDL_AudioStream *astream,
         additional -= n;
     }
 }
+#else
+// SDL 2 calls this with the device lock held (see ptAudioLock), so the
+// owner check in gswGenerate is safe here as well.
+static void SDLCALL gswCallback (void *userdata, Uint8 *stream, int len)
+{
+    (void) userdata;
+    gswGenerate ((int16_t *) stream, len / (int) sizeof (int16_t));
+}
+#endif
 
 static void gswGenerate (int16_t *stream, int len)
 {

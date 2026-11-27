@@ -14,12 +14,19 @@
 
 #include <sys/types.h>
 #if defined(_WIN32)
+#if defined(_MSC_VER)
 #pragma warning (disable:4244)
+#else
+#include <stdbool.h>
+#endif
 #include <winsock.h>
 typedef u_long in_addr_t;
 #ifndef EINPROGRESS
 #define EINPROGRESS WSAEINPROGRESS
 #endif
+#if !defined(__MINGW32__)
+/* MSVC has no pthreads: emulate the mutex and semaphore calls.  MinGW has
+   them (winpthreads), so it uses its own. */
 #define pthread_mutex_t CRITICAL_SECTION
 #define pthread_mutex_init(x, y) InitializeCriticalSection ((x))
 #define pthread_mutex_lock EnterCriticalSection
@@ -29,8 +36,17 @@ typedef HANDLE sem_t;
 #define sem_post(ps) ReleaseSemaphore (*(ps), 1, NULL)
 #define sem_wait(ps) WaitForSingleObject (*(ps), INFINITE)
 #define sem_destroy(ps) CloseHandle (*(ps))
+#endif
+#if defined(__MINGW32__)
+/* MinGW's C++ library already brings in pthread.h (winpthreads), which
+   defines pthread_t, so keep that type; the thread handle is cast to it. */
+#include <pthread.h>
+#include <semaphore.h>
+#define pthread_join(t, rp) WaitForSingleObject ((HANDLE) (t), INFINITE)
+#else
 typedef HANDLE pthread_t;
 #define pthread_join(t, rp) WaitForSingleObject (t, INFINITE)
+#endif
 /*
 **  Thread identity, and join/detach that also release the OS handle.
 **  On Windows a pthread_t is the thread HANDLE, which is not the same
@@ -39,9 +55,9 @@ typedef HANDLE pthread_t;
 typedef DWORD dtThreadId;
 #define dtThreadSelf()          GetCurrentThreadId ()
 #define dtThreadIdEqual(a, b)   ((a) == (b))
-#define dtThreadJoin(t)         do { WaitForSingleObject ((t), INFINITE); \
-                                     CloseHandle (t); } while (0)
-#define dtThreadDetach(t)       CloseHandle (t)
+#define dtThreadJoin(t)         do { WaitForSingleObject ((HANDLE) (t), INFINITE); \
+                                     CloseHandle ((HANDLE) (t)); } while (0)
+#define dtThreadDetach(t)       CloseHandle ((HANDLE) (t))
 #else
 #include <stdbool.h>
 #include <netinet/in.h>
@@ -75,9 +91,9 @@ typedef pthread_t dtThreadId;
 */
 #if defined(_WIN32)
     /*
-    **  MS Win32 systems
+    **  MS Win32 systems (MinGW too)
     */
-#if !defined(__cplusplus)
+#if !defined(__cplusplus) && !defined(__MINGW32__)
     typedef unsigned char bool;
 #endif
     typedef signed char  i8;

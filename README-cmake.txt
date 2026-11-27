@@ -1,0 +1,183 @@
+                 Building Pterm with CMake
+                 =========================
+
+This is an alternate build for pterm, alongside the Makefile build
+(Makefile.wxpterm).  Both are maintained; the Makefiles are unchanged.
+See README-build.txt for the prerequisites and background.
+
+Prerequisites (all platforms)
+
+  * CMake 3.21 or later
+  * wxWidgets 3.0 or later (core, base and adv components)
+  * SDL 3, or SDL 2 (see "SDL" below)
+  * libsndfile
+  * Python 3 (generates the help header)
+  * gettext msgfmt, optional (builds the translation catalogs)
+
+SDL
+
+  pterm works with SDL 3 or SDL 2.  AUTO (the default) uses SDL 3 if it
+  is installed and otherwise SDL 2.  To force one:
+
+    cmake -DPTERM_SDL_VERSION=2 <src>      (or 3)
+
+  On macOS an SDL framework in /Library/Frameworks is preferred, as the
+  Makefile does (SDL3.xcframework, then SDL3.framework; likewise SDL2).
+  Set -DPTERM_SDL_FRAMEWORK=OFF to use the CMake package or pkg-config
+  instead.  Other platforms use the SDL CMake package or pkg-config.
+
+Build directories
+
+Build outside the source tree.  CMake writes generated files
+(wxversion.h, ptermhelp.h, message catalogs) into the build directory,
+so the source tree stays clean.
+
+  mkdir ../build-pterm && cd ../build-pterm
+  cmake <path to this source tree>
+  cmake --build .
+
+CMakePresets.json has presets named macos, linux, windows-msvc and
+mingw64-cross; "cmake --preset macos" and so on use them.
+
+macOS
+
+  cmake -DCMAKE_BUILD_TYPE=Release <src>
+  cmake --build .
+  # Pterm.app is in the build directory; it runs from there.
+
+  To build for a specific architecture set CMAKE_OSX_ARCHITECTURES
+  (for example "arm64;x86_64").  The default is the host architecture.
+  wx-config is taken from the PATH; to pick a different wxWidgets set
+  wxWidgets_CONFIG_EXECUTABLE=/path/to/wx-config.
+
+Linux
+
+  cmake -DCMAKE_BUILD_TYPE=Release <src>
+  cmake --build .
+  # Produces ./pterm
+
+  Install the development packages for wxWidgets, SDL (3 or 2) and
+  libsndfile first (for example wxGTK3-devel or libwxgtk3.x-dev,
+  libsdl3-dev or libsdl2-dev, libsndfile-dev).
+
+Windows, Visual Studio
+
+  cmake -G "Visual Studio 17 2022" -A x64 <src>
+  cmake --build . --config Release
+
+  Point CMake at the wxWidgets, SDL and libsndfile installs with
+  CMAKE_PREFIX_PATH or wxWidgets_ROOT_DIR.  The program is
+  Release\Pterm.exe.  Runtime DLLs are found at install time; if one is
+  not found, add its directory to PTERM_DLL_SEARCH_DIRS.
+
+Windows, MinGW-w64 cross build (from Linux or macOS)
+
+  Requires the x86_64-w64-mingw32 compilers and a Windows build of
+  wxWidgets (built with --host=x86_64-w64-mingw32), plus SDL and
+  libsndfile for the same target, all installed under one prefix.
+
+  cmake -G Ninja \
+        -DCMAKE_TOOLCHAIN_FILE=<src>/cmake/toolchains/mingw-w64-x86_64.cmake \
+        -DMINGW_PREFIX=/path/to/mingw-prefix \
+        -DwxWidgets_CONFIG_EXECUTABLE=/path/to/mingw-prefix/bin/x86_64-w64-mingw32-wx-config \
+        -DCMAKE_BUILD_TYPE=Release <src>
+  cmake --build .
+  # Produces bin/Pterm.exe.  Copy the wxWidgets, SDL and libsndfile DLLs
+  # next to it to run it under Wine or on Windows.
+
+  The toolchain file restricts library and header search to MINGW_PREFIX
+  and takes programs from the host.  DLLs are copied at install time from
+  MINGW_PREFIX/bin and the compiler's runtime directories (objdump reads
+  the imports; CMake's own resolver does not work for Windows programs
+  from a non-Windows host).
+
+  How the MinGW prefix was made (tested with mingw-w64 14 from Homebrew):
+    libsndfile 1.2.2: cmake with the toolchain file, -DBUILD_SHARED_LIBS=ON,
+      -DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF,
+      -DENABLE_EXTERNAL_LIBS=OFF -DENABLE_MPEG=OFF,
+      -DCMAKE_POLICY_VERSION_MINIMUM=3.5 (1.2.2 predates CMake 4)
+    wxWidgets 3.2.8: ../configure --host=x86_64-w64-mingw32
+      --prefix=<prefix> --enable-shared --disable-tests --without-subdirs
+      --disable-webview --with-zlib=builtin --with-libpng=builtin
+      --with-expat=builtin --with-libjpeg=builtin --with-libtiff=builtin
+      (installs <prefix>/bin/wx-config; pass wxWidgets_CONFIG_EXECUTABLE)
+    SDL3: unpack SDL3-devel-<ver>-mingw.tar.gz from libsdl.org and copy its
+      x86_64-w64-mingw32 directory into the prefix.
+
+Kits
+
+macOS (Makefile-style DMG)
+
+  cmake --build . --target pterm-kit
+  # -> pterm-<ver>.dmg
+
+  Same layout as the Makefile's pterm-kit: a disk image holding
+  pterm.pkg, which installs Pterm.app in /Applications.  The package is
+  built with pkgbuild and productbuild from pterm-pkgbuild.plist and
+  pterm-distribution.plist (the version is filled in), and the license
+  is pterm-license.rtf.
+
+  Or through CPack, which stages the install and then runs the same steps:
+    cpack -G External                      -> pterm.pkg and pterm-<ver>.dmg
+
+  Features not carried over from the Makefile: none in the kit itself.
+  The CPack productbuild generator cannot use pterm-distribution.plist
+  (it writes its own distribution with no package in it), so the kit
+  runs pkgbuild and productbuild itself.  The DragNDrop DMG (cpack -G
+  DragNDrop) is a plain drag-to-Applications image with no installer
+  pages, no OS or architecture check, and no license page.
+
+  To sign, give the identity the Makefile uses:
+    cmake -DPTERM_CODESIGN_IDENTITY="Paul Koning" <src>
+  Without it nothing is signed.
+
+Windows installer (NSIS)
+
+  cmake --build . --config Release
+  cmake --install . --prefix <staging dir>   (optional)
+  cpack -G NSIS                              -> pterm-<ver>-Windows-*.exe
+  cpack -G ZIP                               -> pterm-<ver>-Windows-*.zip
+
+  The NSIS settings mirror pterm.iss (the Inno Setup script): the same
+  AppId-based upgrade, license page, wizard artwork, Start menu entry,
+  desktop shortcut option, "launch Pterm" option, README on the last page,
+  and the .ppf/.trc/.mte file associations.  They are in
+  cmake/CPackProjectConfig.cmake.  Program files are in bin\; documents
+  are at the top of the install directory.
+
+  Differences from Inno Setup: NSIS shows a Start Menu folder page, which
+  Inno did not; and the desktop shortcut checkbox is CPack's built-in
+  option, whose default is set by CPack.
+
+  Needs NSIS (makensis) on the build machine.  Not yet run on Windows.
+
+Linux packages
+
+  cpack -G DEB ; cpack -G RPM            -> .deb and .rpm
+
+  Needs dpkg-deb and rpmbuild.  Not yet run on Linux.
+
+MinGW cross build
+
+  cpack -G NSIS ; cpack -G ZIP           -> installer and zip (makensis runs
+                                            on the build host; the DLLs come
+                                            from MINGW_PREFIX/bin; objdump
+                                            comes from the toolchain)
+
+Source tarball
+
+  cmake --build . --target pterm-source-tarball
+
+  This writes pterm-<ver>.tar.bz2 to the build directory.  It holds the
+  same files as the Makefile's pterm tarball, plus the CMake files, and
+  it builds with either system.  The file list is in CMakeLists.txt
+  (PTERM_TARBALL_FILES).
+
+Notes
+
+  * PTERM_WERROR (off by default) makes the dtnetsubs.c build fail on
+    warnings, as the Makefile does.
+  * Translations are built from nl/pterm.po with msgfmt; the .pot file is
+    still maintained with the Makefile (make pterm.pot).
+  * The version comes from ptermversion.h.  The git revision shown in the
+    About box is taken from the checkout; a tarball build shows none.

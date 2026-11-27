@@ -8,4 +8,11 @@
 // The copyright is split into two lines because otherwise it runs off
 // the edge of the About box, at least on Mac.
 #define STRLEGALCOPYRIGHT   "Copyright \u00A9 2005-2026, Paul Koning,\nJoe Stanton, Dale Sinder"
+// The CMake build generates wxversion.h into its build directory and
+// selects it with the include path; the quoted form would find a stale
+// copy left in the source tree by the Makefile build.
+#if defined(PTERM_CMAKE_BUILD)
+#include <wxversion.h>
+#else
 #include "wxversion.h"
+#endif

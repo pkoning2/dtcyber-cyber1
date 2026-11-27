@@ -1,0 +1,41 @@
+{
+  "version": 3,
+  "cmakeMinimumRequired": { "major": 3, "minor": 21, "patch": 0 },
+  "configurePresets": [
+    {
+      "name": "macos",
+      "displayName": "macOS (native arch, Release)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/../build-pterm-macos",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "linux",
+      "displayName": "Linux (Release)",
+      "generator": "Unix Makefiles",
+      "binaryDir": "${sourceDir}/../build-pterm-linux",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    },
+    {
+      "name": "windows-msvc",
+      "displayName": "Windows (Visual Studio, x64)",
+      "generator": "Visual Studio 17 2022",
+      "architecture": { "value": "x64", "strategy": "set" },
+      "binaryDir": "${sourceDir}/../build-pterm-msvc"
+    },
+    {
+      "name": "mingw64-cross",
+      "displayName": "Windows x64, cross-compiled with MinGW-w64",
+      "generator": "Ninja",
+      "binaryDir": "${sourceDir}/../build-pterm-mingw64",
+      "toolchainFile": "${sourceDir}/cmake/toolchains/mingw-w64-x86_64.cmake",
+      "cacheVariables": { "CMAKE_BUILD_TYPE": "Release" }
+    }
+  ],
+  "buildPresets": [
+    { "name": "macos", "configurePreset": "macos" },
+    { "name": "linux", "configurePreset": "linux" },
+    { "name": "windows-msvc", "configurePreset": "windows-msvc", "configuration": "Release" },
+    { "name": "mingw64-cross", "configurePreset": "mingw64-cross" }
+  ]
+}

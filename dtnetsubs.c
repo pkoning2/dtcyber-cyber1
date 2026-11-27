@@ -40,6 +40,10 @@
 #if defined(_WIN32)
     #include <winsock.h>
     #include <process.h>
+    // SD_BOTH is in winsock2.h, which this file does not include
+    #ifndef SD_BOTH
+    #define SD_BOTH 2
+    #endif
 #else
     #include <poll.h>
     #include <sys/time.h>
@@ -266,7 +270,7 @@ int dtCreateThread (dtThreadFunPtr (fp), void *param, pthread_t *id)
     hThread = (HANDLE) retval;
     if (id != NULL)
         {
-        *id = hThread;
+        *id = (pthread_t) hThread;
         }
     else
         {
