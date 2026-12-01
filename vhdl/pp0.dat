@@ -1,0 +1,7 @@
+# pp0.dat: PP0 memory initialization, address : data (octal)
+0000 : 0300
+0001 : 0300
+0002 : 1440
+0003 : 2600
+0004 : 2700
+0005 : 0376
