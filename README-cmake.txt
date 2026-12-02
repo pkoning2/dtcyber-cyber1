@@ -58,7 +58,9 @@ Static build
       C++ runtime stay dynamic.
 
   Static MinGW-w64 dependencies (Fedora 39 packages where they exist, the
-  rest built from source with a cross toolchain file):
+  rest built from source with a cross toolchain file).  The same recipe
+  works for i686, with mingw32-* packages and the i686-w64-mingw32 prefix
+  /usr/i686-w64-mingw32/sys-root/mingw:
 
     * Fedora packages: mingw64-wxWidgets3-static (wxWidgets 3.0.4),
       mingw64-SDL2-static, mingw64-libpng-static,
@@ -100,9 +102,16 @@ Static build
   pkg-config and CMake find the archives.  Set PKG_CONFIG_PATH to
   /usr/local/lib64/pkgconfig when building pterm.
 
-  Tested on Fedora 39 (x86_64), as described above.  The MinGW build
-  links but has not been run: no Wine is installed here.  The default
-  (shared) build is unchanged.
+  For XP, the winpthreads runtime (libwinpthread.a, also installed as
+  libpthread.a) must not call GetTickCount64.  Fedora's build does, since
+  it targets Vista and later.  Rebuild it from the mingw-winpthreads source
+  with CFLAGS="-D_WIN32_WINNT=0x0501 -DWINVER=0x0501".  The source then
+  uses the QueryPerformanceCounter fallback.
+
+  Tested on Fedora 39 (x86_64), as described above.  The x86_64 MinGW
+  build runs under Wine, and a silent install of its NSIS kit works.  The
+  i686 build with PTERM_WINXP runs under Wine and on Windows XP.  The
+  default (shared) build is unchanged.
 
 Build directories
 
@@ -162,6 +171,23 @@ Windows, MinGW-w64 cross build (from Linux or macOS)
   cmake --build .
   # Produces bin/Pterm.exe.  Copy the wxWidgets, SDL and libsndfile DLLs
   # next to it to run it under Wine or on Windows.
+
+  Windows XP (32-bit):
+    cmake -G Ninja \
+          -DCMAKE_TOOLCHAIN_FILE=<src>/cmake/toolchains/mingw-w64-x86_64.cmake \
+          -DMINGW_ARCH=i686 \
+          -DMINGW_PREFIX=/usr/i686-w64-mingw32/sys-root/mingw \
+          -DwxWidgets_CONFIG_EXECUTABLE=<prefix>/bin/wx-config-3.0 \
+          -DPTERM_STATIC=ON -DPTERM_WINXP=ON -DPTERM_SDL_VERSION=2 <src>
+
+  MINGW_ARCH selects the target: x86_64 (the default) or i686.  The
+  toolchain file is the same for both.  PTERM_WINXP sets the API level
+  to Windows XP (_WIN32_WINNT=0x0501) and marks the image as OS and
+  subsystem version 5.1.  It also builds pterm_winxp.c, which supplies
+  wcscpy_s and wcscat_s: msvcrt.dll on XP does not export them, and the
+  wxWidgets 3.0.4 static library calls them.  Check an XP build's imports
+  with objdump -p; the XP-only APIs to watch for are GetTickCount64 and
+  the Vista-era condition variable and SRW lock functions.
 
   The toolchain file restricts library and header search to MINGW_PREFIX
   and takes programs from the host.  DLLs are copied at install time from
