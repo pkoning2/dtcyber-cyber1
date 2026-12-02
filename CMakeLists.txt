@@ -59,6 +59,7 @@ option (PTERM_TRANSLATIONS "Build message catalogs for the languages listed in '
 set (PTERM_SDL_VERSION "AUTO" CACHE STRING "SDL major version: AUTO (SDL 3, then SDL 2), 3, or 2")
 set_property (CACHE PTERM_SDL_VERSION PROPERTY STRINGS AUTO 3 2)
 option (PTERM_SDL_FRAMEWORK "On macOS, use an SDL framework in /Library/Frameworks if present" ON)
+option (PTERM_STATIC "Link wxWidgets, SDL and libsndfile statically (for distribution kits). MinGW-w64 builds are fully static, with no runtime DLLs." OFF)
 set (PTERM_DLL_SEARCH_DIRS "" CACHE PATH
      "Windows: extra directories searched for runtime DLLs (wxWidgets, SDL, libsndfile) at install time")
 set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
@@ -70,6 +71,11 @@ set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
 
 # wxWidgets.  On Unix this runs wx-config; for a MinGW cross build point
 # wxWidgets_CONFIG_EXECUTABLE at the target wx-config (see the toolchain file).
+# PTERM_STATIC asks wx-config for the static build (--static=yes), which
+# must have been installed; FindwxWidgets fails if it is not there.
+if (PTERM_STATIC)
+    set (wxWidgets_USE_STATIC ON)
+endif ()
 find_package (wxWidgets 3.0 REQUIRED COMPONENTS core base adv)
 include (${wxWidgets_USE_FILE})
 
@@ -78,7 +84,7 @@ include (${wxWidgets_USE_FILE})
 # a framework, PTERM_SDL_FRAMEWORK_DIR) in the caller's scope and creates
 # the interface target pterm_sdl.
 function (pterm_try_sdl major)
-    if (APPLE AND PTERM_SDL_FRAMEWORK)
+    if (APPLE AND PTERM_SDL_FRAMEWORK AND NOT PTERM_STATIC)
         file (GLOB _xcf /Library/Frameworks/SDL${major}.xcframework/macos-*/SDL${major}.framework)
         set (_fw "")
         if (_xcf)
@@ -100,7 +106,19 @@ function (pterm_try_sdl major)
         endif ()
     endif ()
 
+    # A static build takes only the static CMake target; the framework and
+    # pkg-config routes are shared libraries, so they are skipped.
     find_package (SDL${major} CONFIG QUIET)
+    if (PTERM_STATIC)
+        if (TARGET SDL${major}::SDL${major}-static)
+            add_library (pterm_sdl INTERFACE)
+            target_link_libraries (pterm_sdl INTERFACE SDL${major}::SDL${major}-static)
+            set (PTERM_SDL_MAJOR_FOUND ${major} PARENT_SCOPE)
+            set (PTERM_SDL_FRAMEWORK_DIR "" PARENT_SCOPE)
+            message (STATUS "SDL${major}: static CMake package ${SDL${major}_DIR}")
+        endif ()
+        return ()
+    endif ()
     if (TARGET SDL${major}::SDL${major})
         add_library (pterm_sdl INTERFACE)
         target_link_libraries (pterm_sdl INTERFACE SDL${major}::SDL${major})
@@ -150,9 +168,30 @@ endif ()
 
 # libsndfile
 find_path (SNDFILE_INCLUDE_DIR sndfile.h)
-find_library (SNDFILE_LIBRARY NAMES sndfile sndfile-1 libsndfile-1)
+if (PTERM_STATIC)
+    # The static archive is found by its full file name; the shared
+    # library name would otherwise be picked up.  Its own dependencies
+    # (FLAC, Ogg, Vorbis, Opus, mpg123) come from sndfile.pc --static.
+    find_library (PTERM_SNDFILE_STATIC_LIBRARY NAMES libsndfile.a)
+    set (SNDFILE_LIBRARY "${PTERM_SNDFILE_STATIC_LIBRARY}")
+    find_package (PkgConfig QUIET)
+    if (PKG_CONFIG_FOUND)
+        pkg_check_modules (PTERM_SNDFILE_PC QUIET sndfile)
+        set (PTERM_SNDFILE_DEPS "")
+        foreach (_flag IN LISTS PTERM_SNDFILE_PC_STATIC_LDFLAGS)
+            # -lm stays shared (no libm.a without glibc-static); it is
+            # linked below with the other C library items.
+            if (NOT _flag MATCHES "sndfile|@|^-lm$")
+                list (APPEND PTERM_SNDFILE_DEPS "${_flag}")
+            endif ()
+        endforeach ()
+    endif ()
+else ()
+    find_library (SNDFILE_LIBRARY NAMES sndfile sndfile-1 libsndfile-1)
+endif ()
 if (NOT SNDFILE_INCLUDE_DIR OR NOT SNDFILE_LIBRARY)
-    message (FATAL_ERROR "libsndfile not found (need sndfile.h and the library).")
+    message (FATAL_ERROR "libsndfile not found (need sndfile.h and the library; "
+                         "libsndfile.a when PTERM_STATIC is ON).")
 endif ()
 
 # Python 3 generates the help floppy header (ptermhelp.h).
@@ -313,15 +352,55 @@ target_compile_definitions (pterm PRIVATE
     PTERM_SDL${PTERM_SDL_MAJOR_FOUND}=1
     HOST_${CMAKE_SYSTEM_NAME})
 
-target_link_libraries (pterm PRIVATE
-    ${wxWidgets_LIBRARIES}
-    pterm_sdl
-    ${SNDFILE_LIBRARY})
+if (PTERM_STATIC AND NOT APPLE AND NOT WIN32)
+    # wx-config --static=yes names the wxWidgets archives by full path, or
+    # as -lwx... names, and it also names -lSDL2 (for wx's own SDL use).
+    # Those go in a -Bstatic group, with SDL and libsndfile and their
+    # dependencies (FLAC, Ogg, Vorbis, Opus, mpg123).  The other entries
+    # (GTK, X11 and so on) stay shared.  The shared libraries exist under
+    # the same -l names, so -Bstatic is needed to make the linker take
+    # the archives.
+    set (_pterm_wx_static "")
+    set (_pterm_wx_shared "")
+    foreach (_lib IN LISTS wxWidgets_LIBRARIES)
+        if (_lib MATCHES "[.]a$" OR _lib MATCHES "^-l(wx|SDL)")
+            list (APPEND _pterm_wx_static "${_lib}")
+        else ()
+            list (APPEND _pterm_wx_shared "${_lib}")
+        endif ()
+    endforeach ()
+    target_link_libraries (pterm PRIVATE
+        -Wl,-Bstatic ${_pterm_wx_static} pterm_sdl ${SNDFILE_LIBRARY}
+        ${PTERM_SNDFILE_DEPS} -Wl,-Bdynamic ${_pterm_wx_shared})
+elseif (PTERM_STATIC AND WIN32 AND CMAKE_C_COMPILER_ID MATCHES "GNU")
+    # Static MinGW: wx-config lists libjpeg before libtiff, which needs it,
+    # and static archives must follow their users.  A linker group
+    # resolves such order problems.
+    target_link_libraries (pterm PRIVATE
+        -Wl,--start-group ${wxWidgets_LIBRARIES} pterm_sdl ${SNDFILE_LIBRARY}
+        ${PTERM_SNDFILE_DEPS} -Wl,--end-group)
+else ()
+    target_link_libraries (pterm PRIVATE
+        ${wxWidgets_LIBRARIES}
+        pterm_sdl
+        ${SNDFILE_LIBRARY}
+        ${PTERM_SNDFILE_DEPS})
+endif ()
 
 if (NOT WIN32)
     target_link_libraries (pterm PRIVATE Threads::Threads m)
 else ()
     target_link_libraries (pterm PRIVATE ws2_32)
+endif ()
+
+if (PTERM_STATIC)
+    if (WIN32 AND CMAKE_C_COMPILER_ID MATCHES "GNU" AND CMAKE_CXX_COMPILER_ID MATCHES "GNU")
+        # MinGW-w64: no runtime DLLs at all, the installer needs none.
+        target_link_options (pterm PRIVATE -static)
+    elseif (NOT APPLE AND NOT WIN32)
+        # The C library stays dynamic; libgcc and libstdc++ are linked in.
+        target_link_options (pterm PRIVATE -static-libgcc -static-libstdc++)
+    endif ()
 endif ()
 
 if (CMAKE_C_COMPILER_ID MATCHES "GNU|Clang")
