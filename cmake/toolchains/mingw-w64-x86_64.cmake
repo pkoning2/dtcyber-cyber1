@@ -19,9 +19,13 @@
 #--------------------------------------------------------------------------
 
 set (CMAKE_SYSTEM_NAME Windows)
-set (CMAKE_SYSTEM_PROCESSOR x86_64)
+# MINGW_ARCH selects the target: x86_64 (default) or i686 for 32-bit.
+if (NOT DEFINED MINGW_ARCH)
+    set (MINGW_ARCH x86_64 CACHE STRING "MinGW-w64 target architecture: x86_64 or i686")
+endif ()
+set (CMAKE_SYSTEM_PROCESSOR ${MINGW_ARCH})
 
-set (_mingw_triple x86_64-w64-mingw32)
+set (_mingw_triple ${MINGW_ARCH}-w64-mingw32)
 if (NOT DEFINED MINGW_PREFIX)
     set (MINGW_PREFIX "/usr/${_mingw_triple}" CACHE PATH "MinGW-w64 target prefix")
 endif ()
@@ -43,10 +47,6 @@ set (CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set (CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set (CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
-# pkg-config (used by PTERM_STATIC for libsndfile's dependencies) must read
-# the target's .pc files, not the host's.
-set (ENV{PKG_CONFIG_LIBDIR} "${MINGW_PREFIX}/lib/pkgconfig")
-
 # wx-config for the target, as built by wxWidgets' own configure
 # (--host=x86_64-w64-mingw32 installs <prefix>/bin/<triple>-wx-config).
 if (NOT DEFINED wxWidgets_CONFIG_EXECUTABLE)
@@ -59,7 +59,7 @@ endif ()
 # The MinGW runtime DLLs (libstdc++, libgcc, libwinpthread) are in the
 # compiler's own directories; gcc reports where they are.
 set (_mingw_runtime_dirs "")
-foreach (_dll libstdc++-6.dll libgcc_s_seh-1.dll libwinpthread-1.dll)
+foreach (_dll libstdc++-6.dll libgcc_s_seh-1.dll libgcc_s_dw2-1.dll libwinpthread-1.dll)
     execute_process (COMMAND ${CMAKE_C_COMPILER} -print-file-name=${_dll}
                      OUTPUT_VARIABLE _path OUTPUT_STRIP_TRAILING_WHITESPACE)
     if (IS_ABSOLUTE "${_path}")

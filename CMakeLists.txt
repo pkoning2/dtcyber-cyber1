@@ -60,6 +60,7 @@ set (PTERM_SDL_VERSION "AUTO" CACHE STRING "SDL major version: AUTO (SDL 3, then
 set_property (CACHE PTERM_SDL_VERSION PROPERTY STRINGS AUTO 3 2)
 option (PTERM_SDL_FRAMEWORK "On macOS, use an SDL framework in /Library/Frameworks if present" ON)
 option (PTERM_STATIC "Link wxWidgets, SDL and libsndfile statically (for distribution kits). MinGW-w64 builds are fully static, with no runtime DLLs." OFF)
+option (PTERM_WINXP "Windows MinGW builds: target Windows XP (API level 5.1, PE OS version 5.1)" OFF)
 set (PTERM_DLL_SEARCH_DIRS "" CACHE PATH
      "Windows: extra directories searched for runtime DLLs (wxWidgets, SDL, libsndfile) at install time")
 set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
@@ -68,6 +69,13 @@ set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
 #--------------------------------------------------------------------------
 #   Dependencies
 #--------------------------------------------------------------------------
+
+# pkg-config (libsndfile's dependencies, PTERM_STATIC) must read the
+# target's .pc files when cross-compiling.  Set here, not in the toolchain
+# file: the toolchain is also read during compiler checks, without MINGW_PREFIX.
+if (CMAKE_CROSSCOMPILING AND WIN32)
+    set (ENV{PKG_CONFIG_LIBDIR} "${MINGW_PREFIX}/lib/pkgconfig")
+endif ()
 
 # wxWidgets.  On Unix this runs wx-config; for a MinGW cross build point
 # wxWidgets_CONFIG_EXECUTABLE at the target wx-config (see the toolchain file).
@@ -345,6 +353,16 @@ target_include_directories (pterm PRIVATE
     ${CMAKE_CURRENT_SOURCE_DIR}
     ${PTERM_GEN_DIR}
     ${SNDFILE_INCLUDE_DIR})
+
+# Windows XP: compile against the XP API level and mark the image as 5.1.
+if (WIN32 AND PTERM_WINXP)
+    target_compile_definitions (pterm PRIVATE _WIN32_WINNT=0x0501 WINVER=0x0501)
+    # wxWidgets calls wcscpy_s and wcscat_s, which msvcrt.dll on XP lacks.
+    target_sources (pterm PRIVATE pterm_winxp.c)
+    target_link_options (pterm PRIVATE
+        -Wl,--major-os-version,5 -Wl,--minor-os-version,1
+        -Wl,--major-subsystem-version,5 -Wl,--minor-subsystem-version,1)
+endif ()
 
 # PTERM_SDL2 / PTERM_SDL3 tell pterm_sdl.c which SDL header to include.
 target_compile_definitions (pterm PRIVATE
