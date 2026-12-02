@@ -43,6 +43,10 @@ set (CMAKE_FIND_ROOT_PATH_MODE_LIBRARY ONLY)
 set (CMAKE_FIND_ROOT_PATH_MODE_INCLUDE ONLY)
 set (CMAKE_FIND_ROOT_PATH_MODE_PACKAGE ONLY)
 
+# pkg-config (used by PTERM_STATIC for libsndfile's dependencies) must read
+# the target's .pc files, not the host's.
+set (ENV{PKG_CONFIG_LIBDIR} "${MINGW_PREFIX}/lib/pkgconfig")
+
 # wx-config for the target, as built by wxWidgets' own configure
 # (--host=x86_64-w64-mingw32 installs <prefix>/bin/<triple>-wx-config).
 if (NOT DEFINED wxWidgets_CONFIG_EXECUTABLE)

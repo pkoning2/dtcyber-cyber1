@@ -26,6 +26,84 @@ SDL
   Set -DPTERM_SDL_FRAMEWORK=OFF to use the CMake package or pkg-config
   instead.  Other platforms use the SDL CMake package or pkg-config.
 
+Static build
+
+  cmake -DPTERM_STATIC=ON <src>
+
+  This links wxWidgets, SDL and libsndfile from their static libraries,
+  for distribution kits that should not depend on those shared libraries.
+  It needs the static builds installed:
+
+    * wxWidgets: wx-config --static=yes must work (a wxWidgets built with
+      --disable-shared).
+    * SDL: the CMake package must provide the SDL3::SDL3-static (or
+      SDL2::SDL2-static) target.  The macOS framework is not used.
+    * libsndfile: libsndfile.a, plus the static archives of its
+      dependencies (FLAC, Ogg, Vorbis, Opus, mpg123), as pkg-config
+      --static reports them.  Static builds of those are not packaged for
+      Fedora, so build them from source (see below).
+
+  Per platform:
+    * MinGW-w64: the executable is fully static (-static), so the
+      installer needs no runtime DLLs.  Pterm.exe imports only Windows
+      system DLLs.  The link uses a linker group, because wx-config lists
+      libjpeg before libtiff, which needs it.
+    * Linux: wxWidgets, SDL, libsndfile and its dependencies are linked
+      with -Bstatic.  libgcc and libstdc++ are static, but the C library,
+      libm and GTK stay shared, as GTK loads modules at run time and
+      glibc-static is not required.  Needs libstdc++-static (Fedora) for
+      -static-libstdc++.  Users need GTK installed, which a Linux desktop
+      has already.
+    * macOS: the static libraries are linked, but libSystem and the
+      C++ runtime stay dynamic.
+
+  Static MinGW-w64 dependencies (Fedora 39 packages where they exist, the
+  rest built from source with a cross toolchain file):
+
+    * Fedora packages: mingw64-wxWidgets3-static (wxWidgets 3.0.4),
+      mingw64-SDL2-static, mingw64-libpng-static,
+      mingw64-libjpeg-turbo-static, mingw64-libtiff-static and
+      mingw64-zlib-static.
+    * Built from the same sources as the Linux builds, into the MinGW
+      prefix /usr/x86_64-w64-mingw32/sys-root/mingw, with
+      --host=x86_64-w64-mingw32 (autotools) or a CMake toolchain file
+      setting CMAKE_SYSTEM_NAME=Windows and the mingw64 compilers:
+      libogg, libvorbis, opus, flac (-DWITH_OGG=OFF), mpg123 (dummy
+      audio), and libsndfile 1.1.0 with -DCMAKE_C_FLAGS=-DFLAC__NO_DLL.
+      Without that define, the static libsndfile refers to FLAC's DLL
+      import symbols.
+
+  Configure pterm with the MinGW toolchain, PTERM_STATIC=ON, and
+  -DwxWidgets_CONFIG_EXECUTABLE=<prefix>/bin/wx-config-3.0.  The toolchain
+  file points pkg-config at the prefix's pkgconfig directory, so the
+  libsndfile dependencies come from the MinGW .pc files.
+
+  Building the Linux static dependencies on Fedora 39 (x86_64), into /usr/local:
+
+    * wxWidgets 3.2.4: ../configure --prefix=/usr/local --disable-shared
+      --with-gtk=3 --with-opengl --with-sdl --with-libmspack
+      --enable-intl --disable-rpath --disable-glcanvasegl --enable-ipv6
+    * libsndfile 1.1.0: cmake -DBUILD_SHARED_LIBS=OFF
+      -DBUILD_PROGRAMS=OFF -DBUILD_EXAMPLES=OFF -DBUILD_TESTING=OFF
+    * libogg 1.3.5, opus 1.3.1, flac 1.4.3 (cmake, -DBUILD_SHARED_LIBS=OFF,
+      flac with -DWITH_OGG=OFF, -DBUILD_PROGRAMS=OFF): install with
+      -DCMAKE_INSTALL_LIBDIR=lib64.  Opus's tarball has no
+      opus_buildtype.cmake, so build it with ./configure instead
+      (--disable-shared --enable-static --disable-doc
+      --disable-extra-programs).
+    * libvorbis 1.3.7 (configure --disable-shared --enable-static,
+      --libdir=/usr/local/lib64) and mpg123 1.31.3 (configure
+      --disable-shared --enable-static --with-default-audio=dummy
+      --disable-modules).
+
+  Install with --prefix=/usr/local --libdir=/usr/local/lib64 so that
+  pkg-config and CMake find the archives.  Set PKG_CONFIG_PATH to
+  /usr/local/lib64/pkgconfig when building pterm.
+
+  Tested on Fedora 39 (x86_64), as described above.  The MinGW build
+  links but has not been run: no Wine is installed here.  The default
+  (shared) build is unchanged.
+
 Build directories
 
 Build outside the source tree.  CMake writes generated files
