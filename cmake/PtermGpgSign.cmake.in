@@ -1,0 +1,78 @@
+#--------------------------------------------------------------------------
+#
+#   Name: cmake/PtermGpgSign.cmake.in
+#
+#   Description:
+#       CPack post-build script (configured into the build directory).  It
+#       signs each pterm kit in the build directory with a detached,
+#       ASCII-armored PGP signature (<kit>.asc), then writes SHA256SUMS
+#       covering all the kits and signs that too (SHA256SUMS.asc).  It runs
+#       after each package, so SHA256SUMS always covers the kits present.
+#
+#       Set by configuring with -DPTERM_GPG_KEY=<key id or email>.  The
+#       private key must be in the gpg keyring that runs the build.
+#
+#--------------------------------------------------------------------------
+
+set (_pterm_gpg_key "@PTERM_GPG_KEY@")
+set (_pterm_gpg_dir "@CMAKE_BINARY_DIR@")
+set (_pterm_gpg_ver "@PROJECT_VERSION@")
+
+# CPack runs this before it moves the new package from its staging tree
+# (CPACK_TOPLEVEL_DIRECTORY, e.g. RPMS/x86_64) into the build directory.  The
+# staged copy is the one just built, so it is preferred.  Its bytes are the
+# same after the move, so the signatures stay valid.
+set (_pterm_gpg_files "")
+if (CPACK_TOPLEVEL_DIRECTORY)
+    file (GLOB_RECURSE _staged "${CPACK_TOPLEVEL_DIRECTORY}/pterm-${_pterm_gpg_ver}-*")
+    list (APPEND _pterm_gpg_files ${_staged})
+endif ()
+file (GLOB _built "${_pterm_gpg_dir}/pterm-${_pterm_gpg_ver}-*"
+                  "${_pterm_gpg_dir}/pterm-${_pterm_gpg_ver}.dmg")
+list (APPEND _pterm_gpg_files ${_built})
+list (FILTER _pterm_gpg_files INCLUDE REGEX "\\.(deb|rpm|exe|zip|dmg)$")
+
+# One entry per file name: the first (staged) copy wins.
+set (_kits "")
+set (_paths "")
+foreach (_path IN LISTS _pterm_gpg_files)
+    get_filename_component (_name "${_path}" NAME)
+    list (FIND _kits "${_name}" _seen)
+    if (_seen EQUAL -1)
+        list (APPEND _kits "${_name}")
+        list (APPEND _paths "${_path}")
+    endif ()
+endforeach ()
+
+set (_sorted ${_kits})
+list (SORT _sorted)
+foreach (_kit IN LISTS _sorted)
+    list (FIND _kits "${_kit}" _i)
+    list (GET _paths ${_i} _path)
+    execute_process (COMMAND gpg --batch --yes --armor --local-user "${_pterm_gpg_key}"
+                             --detach-sign --output "${_pterm_gpg_dir}/${_kit}.asc"
+                             "${_path}"
+                     RESULT_VARIABLE _rc)
+    if (NOT _rc EQUAL 0)
+        message (FATAL_ERROR "gpg failed to sign ${_kit}")
+    endif ()
+    message (STATUS "Signed ${_kit}")
+endforeach ()
+
+set (_sums "")
+foreach (_kit IN LISTS _sorted)
+    list (FIND _kits "${_kit}" _i)
+    list (GET _paths ${_i} _path)
+    file (SHA256 "${_path}" _hash)
+    string (APPEND _sums "${_hash}  ${_kit}\n")
+endforeach ()
+file (WRITE "${_pterm_gpg_dir}/SHA256SUMS" "${_sums}")
+
+execute_process (COMMAND gpg --batch --yes --armor --local-user "${_pterm_gpg_key}"
+                         --detach-sign --output "${_pterm_gpg_dir}/SHA256SUMS.asc"
+                         "${_pterm_gpg_dir}/SHA256SUMS"
+                 RESULT_VARIABLE _rc)
+if (NOT _rc EQUAL 0)
+    message (FATAL_ERROR "gpg failed to sign SHA256SUMS")
+endif ()
+message (STATUS "Wrote and signed SHA256SUMS")

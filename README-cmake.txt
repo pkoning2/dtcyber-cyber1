@@ -210,6 +210,20 @@ Windows, MinGW-w64 cross build (from Linux or macOS)
 
 Kits
 
+PGP signatures (any platform)
+
+  cmake -DPTERM_GPG_KEY=<key id or email> <src>
+  cmake --build . ; cpack -G <generator>
+
+  Each kit gets a detached, ASCII-armored signature (<kit>.asc).  The
+  build also writes SHA256SUMS, covering all the kits, and signs it
+  (SHA256SUMS.asc).  The key must be in the keyring of the user running
+  the build; gpg prompts for its passphrase unless gpg-agent has it.
+  Signing runs from cmake/PtermGpgSign.cmake.in, which CPack calls after
+  each package.  Users verify with:
+    gpg --verify <kit>.asc <kit>
+    sha256sum -c SHA256SUMS
+
 macOS (Makefile-style DMG)
 
   cmake --build . --target pterm-kit

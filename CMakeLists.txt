@@ -65,6 +65,8 @@ set (PTERM_DLL_SEARCH_DIRS "" CACHE PATH
      "Windows: extra directories searched for runtime DLLs (wxWidgets, SDL, libsndfile) at install time")
 set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
      "macOS: code signing identity for Pterm.app, pterm.pkg and the DMG (empty = do not sign)")
+set (PTERM_GPG_KEY "" CACHE STRING
+     "Sign the kits with this PGP key (id or email) as detached .asc files, plus SHA256SUMS (empty = do not sign)")
 
 #--------------------------------------------------------------------------
 #   Dependencies
@@ -629,12 +631,31 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
     set (CPACK_GENERATOR "DEB;RPM")
     set (CPACK_DEBIAN_PACKAGE_MAINTAINER "Paul Koning <paul@cyber1.org>")
     set (CPACK_DEBIAN_PACKAGE_SECTION "misc")
+    # Debian architecture name, set here so the kit does not depend on the
+    # build host having dpkg (CPack otherwise leaves the field empty).
+    if (CMAKE_SYSTEM_PROCESSOR MATCHES "^(x86_64|AMD64|amd64)$")
+        set (_pterm_deb_arch amd64)
+    elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(i[3-6]86|x86)$")
+        set (_pterm_deb_arch i386)
+    elseif (CMAKE_SYSTEM_PROCESSOR MATCHES "^(aarch64|arm64)$")
+        set (_pterm_deb_arch arm64)
+    else ()
+        set (_pterm_deb_arch ${CMAKE_SYSTEM_PROCESSOR})
+    endif ()
+    set (CPACK_DEBIAN_PACKAGE_ARCHITECTURE ${_pterm_deb_arch})
     set (CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
     set (CPACK_RPM_PACKAGE_LICENSE "DtCyber")
     set (CPACK_RPM_PACKAGE_GROUP "User Interface/Desktops")
     set (CPACK_RPM_PACKAGE_AUTOREQ ON)
 else ()
     set (CPACK_GENERATOR "TGZ")
+endif ()
+
+# Detached PGP signatures for the kits (see cmake/PtermGpgSign.cmake.in).
+if (PTERM_GPG_KEY)
+    configure_file (${CMAKE_CURRENT_SOURCE_DIR}/cmake/PtermGpgSign.cmake.in
+                    ${CMAKE_CURRENT_BINARY_DIR}/PtermGpgSign.cmake @ONLY)
+    set (CPACK_POST_BUILD_SCRIPTS "${CMAKE_CURRENT_BINARY_DIR}/PtermGpgSign.cmake")
 endif ()
 
 include (CPack)
