@@ -9,11 +9,19 @@
 
 #include "PtermProfile.h"
 #include "PtermApp.h"
+#include <wx/display.h>
 
 #if defined (__WXMAC__)
 // On the Mac, menus are always displayed
 const bool PtermProfile::m_showMenuBar = true;
 #endif
+
+bool ScaleHalfStepSupported (void)
+{
+    // Same test the frame uses to offer the half-step zoom menu items
+    wxDisplay dsp;
+    return dsp.GetScaleFactor () == 2.0;
+}
 
 wxFileName ProfileFileName (wxString profile)
 {
@@ -97,6 +105,7 @@ void PtermProfile::init (void)
     //tab4
     m_FancyScaling = false;
     m_scale = 1.0;
+    m_startFullScreen = false;
     m_showStatusBar = true;
 #if !defined (__WXMAC__)
     m_showMenuBar = true;
@@ -215,7 +224,20 @@ bool PtermProfile::LoadProfile (void)
             else if (token.Cmp (wxT (PREF_SCALE)) == 0)
             {
                 value.ToCDouble (&m_scale);
+                // An x.5 zoom needs a Retina display.  Elsewhere, use
+                // the whole number below it (0.5 and 1.5 become 1,
+                // 2.5 becomes 2), but never less than 1.
+                if (m_scale > 0. && m_scale - (long) m_scale == 0.5 &&
+                    !ScaleHalfStepSupported ())
+                {
+                    long whole = (long) m_scale;
+                    if (whole < 1)
+                        whole = 1;
+                    m_scale = (double) whole;
+                }
             }
+            else if (token.Cmp (wxT (PREF_STARTFULLSCREEN)) == 0)
+                m_startFullScreen = (value.Cmp (wxT ("1")) == 0);
             else if (token.Cmp (wxT (PREF_STATUSBAR)) == 0)
                 m_showStatusBar = (value.Cmp (wxT ("1")) == 0);
 #if !defined (__WXMAC__)
@@ -361,6 +383,8 @@ bool PtermProfile::SaveProfile (void)
     buffer.Printf (wxT (PREF_FANCYSCALE) wxT ("=%d"), (m_FancyScaling) ? 1 : 0);
     file.AddLine (buffer);
     buffer.Printf (wxT (PREF_SCALE) wxT ("=%f"), m_scale);
+    file.AddLine (buffer);
+    buffer.Printf (wxT (PREF_STARTFULLSCREEN) wxT ("=%d"), (m_startFullScreen) ? 1 : 0);
     file.AddLine (buffer);
     buffer.Printf (wxT (PREF_STATUSBAR) wxT ("=%d"), (m_showStatusBar) ? 1 : 0);
     file.AddLine (buffer);

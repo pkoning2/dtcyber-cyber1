@@ -100,6 +100,7 @@ public:
     wxCheckBox *chkFancyScale;
     //wxComboBox *cboDefaultScale;
     wxRadioBox *rdoDefaultScale;
+    wxCheckBox *chkStartFullScreen;
     wxCheckBox *chkShowMenuBar;
     wxCheckBox *chkShowStatusBar;
     //tab5

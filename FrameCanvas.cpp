@@ -1600,6 +1600,13 @@ PtermFrame::PtermFrame (const wxString& title, PtermProfile *profile,
 
     Show (true);
 
+    // Start in full screen mode if the profile asks for it.  This uses
+    // the same toggle as the Full Screen menu item.
+    if (m_profile->m_startFullScreen)
+    {
+        wxCommandEvent noEvent;
+        OnFullScreen (noEvent);
+    }
 }
 
 wxPoint PtermFrame::ForceValidStartPoint (long prefX, long prefY)

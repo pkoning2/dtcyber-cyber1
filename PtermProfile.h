@@ -14,6 +14,10 @@
 
 extern wxFileName ProfileFileName (wxString profile);
 
+// True if the display supports half-step (x.5) zoom factors, i.e. a
+// Retina (2x) display.
+extern bool ScaleHalfStepSupported (void);
+
 typedef enum
 {
     CONNECTION,
@@ -59,6 +63,7 @@ public:
     double      m_scale;    // Window scale factor or special value
 #define SCALE_ASPECT  0.    // Scale to window, square aspect ratio
 #define SCALE_FREE   -1.    // Scale to window, free form
+    bool        m_startFullScreen;  // Open new windows in full screen mode
     bool        m_showStatusBar;
 #if !defined (__WXMAC__)
     bool        m_showMenuBar;

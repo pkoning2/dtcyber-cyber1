@@ -11,6 +11,38 @@
 #include "PtermConnDialog.h"
 #include "PtermFrame.h"
 
+// Startup zoom choices for the Display pane.  The x.5 values are offered
+// only where ScaleHalfStepSupported () is true (Retina displays).
+static const double zoomValues_std[] =
+    { SCALE_FREE, SCALE_ASPECT, 1.0, 2.0, 3.0 };
+static const double zoomValues_half[] =
+    { SCALE_FREE, SCALE_ASPECT, 0.5, 1.0, 1.5, 2.0, 2.5, 3.0 };
+
+static const double *ZoomValues (int &count)
+{
+    if (ScaleHalfStepSupported ())
+    {
+        count = WXSIZEOF (zoomValues_half);
+        return zoomValues_half;
+    }
+    count = WXSIZEOF (zoomValues_std);
+    return zoomValues_std;
+}
+
+static wxString ZoomLabel (double scale)
+{
+    wxString s;
+    if (scale == SCALE_FREE)
+        return _("Stretch display");
+    if (scale == SCALE_ASPECT)
+        return _("Keep aspect ratio");
+    if (scale == (long) scale)
+        s.Printf (wxT ("%ldx"), (long) scale);
+    else
+        s.Printf (wxT ("%.1fx"), scale);
+    return s;
+}
+
 // ----------------------------------------------------------------------------
 // PtermPrefDialog
 // ----------------------------------------------------------------------------
@@ -461,20 +493,22 @@ void PtermPrefDialog::PtermInitDialog (void)
 
     if (m_profileEdit)
     {
-        static const wxString sZoom[] =
-        {
-            _T ("Stretch display"),
-            _T ("Keep aspect ratio"),
-            _T ("1x"),
-            _T ("2x"),
-            _T ("3x")
-        };
+        int nz;
+        const double *zv = ZoomValues (nz);
+        wxArrayString zoomChoices;
+        for (int i = 0; i < nz; i++)
+            zoomChoices.Add (ZoomLabel (zv[i]));
 
         rdoDefaultScale = new wxRadioBox (tab4, wxID_ANY, _T ("Startup Zoom"),
             wxDefaultPosition, wxDefaultSize,
-            WXSIZEOF (sZoom), sZoom,
-            1, wxRA_SPECIFY_COLS);
+            zoomChoices, 1, wxRA_SPECIFY_COLS);
         fgs412->Add (rdoDefaultScale, 0, wxGROW | wxALL, 5);
+
+        chkStartFullScreen = new wxCheckBox (tab4, wxID_ANY,
+            _ ("Start in full screen mode"),
+            wxDefaultPosition, wxDefaultSize, 0);
+        chkStartFullScreen->SetValue (false);
+        fgs412->Add (chkStartFullScreen, 0, wxALL, 5);
 
         chkShowMenuBar = new wxCheckBox (tab4, wxID_ANY,
             _ ("Show Menu Bar"),
@@ -846,8 +880,14 @@ void PtermPrefDialog::SetControlState (void)
 
     if (m_profileEdit)
     {
-        ws.Printf ("%f", m_profile->m_scale);
-        rdoDefaultScale->SetSelection (1+(int)m_profile->m_scale);
+        int nz;
+        const double *zv = ZoomValues (nz);
+        int sel = 1;    // Keep aspect ratio, if the scale is not listed
+        for (int i = 0; i < nz; i++)
+            if (zv[i] == m_profile->m_scale)
+                sel = i;
+        rdoDefaultScale->SetSelection (sel);
+        chkStartFullScreen->SetValue (m_profile->m_startFullScreen);
         chkShowMenuBar->SetValue (m_profile->m_showMenuBar);
         chkShowStatusBar->SetValue (m_profile->m_showStatusBar);
     }
@@ -1112,7 +1152,11 @@ void PtermPrefDialog::OnButton (wxCommandEvent& event)
 void PtermPrefDialog::OnRadioSelect (wxCommandEvent& event)
 {
     if (event.GetEventObject () == rdoDefaultScale)
-        m_profile->m_scale = event.GetSelection()-1;
+    {
+        int nz;
+        const double *zv = ZoomValues (nz);
+        m_profile->m_scale = zv[event.GetSelection ()];
+    }
     else
         return;
 
@@ -1168,6 +1212,8 @@ void PtermPrefDialog::OnCheckbox (wxCommandEvent& event)
         m_profile->m_showStatusBar = event.IsChecked ();
     else if (event.GetEventObject () == chkFancyScale)
         m_profile->m_FancyScaling = event.IsChecked ();
+    else if (m_profileEdit && event.GetEventObject () == chkStartFullScreen)
+        m_profile->m_startFullScreen = event.IsChecked ();
 
     //tab5
     else if (event.GetEventObject () == chkSmartPaste)
