@@ -37,6 +37,7 @@ public:
     wxString    m_host;
     long        m_port;
     long        m_termType;
+    bool        m_promptClose;  // confirm before closing window/app
     
     //tab2
     bool        m_showSignon;

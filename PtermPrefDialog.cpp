@@ -258,7 +258,13 @@ void PtermPrefDialog::PtermInitDialog (void)
         cboDefaultPort->Append (wxT ("5004"));
         cboDefaultPort->Append (wxT ("8005"));
         fgs111->Add (cboDefaultPort, 0, wxALL, 5);
-        bs11->Add (fgs111, 1, wxEXPAND | wxALIGN_TOP, 5);
+        bs11->Add (fgs111, 0, wxEXPAND | wxALIGN_TOP, 5);
+        chkPromptClose = new wxCheckBox (tab1, wxID_ANY,
+                                         _("Prompt before closing window or exiting"),
+                                         wxDefaultPosition, wxDefaultSize, 0);
+        chkPromptClose->SetFont (dfont);
+        chkPromptClose->SetValue (false);
+        bs11->Add (chkPromptClose, 0, wxLEFT | wxRIGHT | wxBOTTOM, 5);
         page1->Add (bs11, 1, wxEXPAND | wxALIGN_TOP, 0);
         lblExplainPort = new wxStaticText (tab1, wxID_ANY,
                                            _("* NOTE: 5004=Classic, 8005=Color Terminal"),
@@ -803,6 +809,7 @@ void PtermPrefDialog::SetControlState (void)
         txtDefaultHost->SetValue (m_profile->m_host);
         ws.Printf ("%ld", m_profile->m_port);
         cboDefaultPort->SetValue (ws);
+        chkPromptClose->SetValue (m_profile->m_promptClose);
         //tab2
         chkShowSignon->SetValue (m_profile->m_showSignon);
         chkShowSysName->SetValue (m_profile->m_showSysName);
@@ -1118,8 +1125,10 @@ void PtermPrefDialog::OnCheckbox (wxCommandEvent& event)
         lblProfileStatusMessage->SetLabel (wxT (" "));
     //tab0
     //tab1
+    if (event.GetEventObject () == chkPromptClose)
+        m_profile->m_promptClose = event.IsChecked ();
     //tab2
-    if (event.GetEventObject () == chkShowSignon)
+    else if (event.GetEventObject () == chkShowSignon)
         m_profile->m_showSignon = event.IsChecked ();
     else if (event.GetEventObject () == chkShowSysName)
         m_profile->m_showSysName = event.IsChecked ();

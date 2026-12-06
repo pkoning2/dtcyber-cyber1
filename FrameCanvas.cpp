@@ -2653,8 +2653,25 @@ void PtermFrame::OnPasteTimer (wxTimerEvent &)
     }
 }
 
-void PtermFrame::OnClose (wxCloseEvent &)
+bool ConfirmClose (wxWindow *parent, const wxString &msg)
 {
+    return wxMessageBox (msg, _("Confirm"),
+                         wxYES_NO | wxNO_DEFAULT | wxICON_QUESTION,
+                         parent) == wxYES;
+}
+
+void PtermFrame::OnClose (wxCloseEvent &event)
+{
+    // Window close from the title bar (or system): if the profile asks
+    // for confirmation, let the user veto.  A forced close (Close (true),
+    // used after confirmation has already been obtained) can't be vetoed.
+    if (event.CanVeto () && m_profile->m_promptClose &&
+        !ConfirmClose (this, _("Close this window?")))
+    {
+        event.Veto ();
+        return;
+    }
+
     if (!m_profile->m_lockPosition)
     {
         int x, y;
@@ -2685,6 +2702,10 @@ void PtermFrame::OnConnectAgain (wxCommandEvent&)
 
 void PtermFrame::OnQuit (wxCommandEvent&)
 {
+    if (m_profile->m_promptClose &&
+        !ConfirmClose (this, _("Close this window?")))
+        return;
+
     // true is to force the frame to close
     Close (true);
 }

@@ -493,6 +493,18 @@ void PtermApp::OnQuit (wxCommandEvent&)
 {
     PtermFrame *frame, *nextframe;
 
+    // If any open window's profile asks for confirmation before closing,
+    // ask once before closing all of them.
+    for (frame = m_firstFrame; frame != NULL; frame = frame->m_nextFrame)
+    {
+        if (frame->m_profile->m_promptClose)
+        {
+            if (!ConfirmClose (NULL, _("Exit Pterm and close all windows?")))
+                return;
+            break;
+        }
+    }
+
     frame = m_firstFrame;
     while (frame != NULL)
     {

@@ -74,6 +74,7 @@ void PtermProfile::init (void)
     m_host = DEFAULTHOST;
     m_port = DefNiuPort;
     m_termType = -1;        // No terminal type override
+    m_promptClose = false;
     //tab2
     m_showSignon = false;
     m_showSysName = false;
@@ -170,6 +171,8 @@ bool PtermProfile::LoadProfile (void)
             {
                 value.ToCLong (&m_port);
             }
+            else if (token.Cmp (wxT (PREF_PROMPTCLOSE)) == 0)
+                m_promptClose = (value.Cmp (wxT ("1")) == 0);
             //tab2
             else if (token.Cmp (wxT (PREF_SHOWSIGNON)) == 0)
                 m_showSignon = (value.Cmp (wxT ("1")) == 0);
@@ -323,6 +326,8 @@ bool PtermProfile::SaveProfile (void)
     buffer.Printf (wxT (PREF_HOST) wxT ("=%s"), m_host);
     file.AddLine (buffer);
     buffer.Printf (wxT (PREF_PORT) wxT ("=%ld"), m_port);
+    file.AddLine (buffer);
+    buffer.Printf (wxT (PREF_PROMPTCLOSE) wxT ("=%d"), (m_promptClose) ? 1 : 0);
     file.AddLine (buffer);
     //tab2
     buffer.Printf (wxT (PREF_SHOWSIGNON) wxT ("=%d"), (m_showSignon) ? 1 : 0);

@@ -70,6 +70,7 @@ public:
     wxTextCtrl *txtShellFirst;
     wxTextCtrl *txtDefaultHost;
     wxComboBox *cboDefaultPort;
+    wxCheckBox *chkPromptClose;
     //tab2
     wxCheckBox *chkShowSignon;
     wxCheckBox *chkShowSysName;

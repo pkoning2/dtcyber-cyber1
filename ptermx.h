@@ -141,6 +141,7 @@
 #define PREF_RESTOREX    "restorex"
 #define PREF_RESTOREY    "restorey"
 #define PREF_LOCKPOSITION "restorelock"
+#define PREF_PROMPTCLOSE "promptclose"
 
 //tab5
 #define PREF_CHARDELAY   "charDelay"

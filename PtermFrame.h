@@ -104,6 +104,10 @@ extern PtermMainFrame *PtermFrameParent;
 #endif
 
 // Define a new frame type: this is going to be our main frame
+// Ask the user to confirm closing a window or exiting the program.
+// Returns true if the user confirmed.
+bool ConfirmClose (wxWindow *parent, const wxString &msg);
+
 class PtermFrame : public PtermFrameBase, public Z80
 {
     friend void PtermCanvas::OnDraw(wxDC &dc);
