@@ -643,6 +643,9 @@ elseif (CMAKE_SYSTEM_NAME STREQUAL "Linux")
         set (_pterm_deb_arch ${CMAKE_SYSTEM_PROCESSOR})
     endif ()
     set (CPACK_DEBIAN_PACKAGE_ARCHITECTURE ${_pterm_deb_arch})
+    # Runtime dependencies come from the shared libraries the binary needs,
+    # computed by CPack's SHLIBDEPS step.  That needs dpkg-shlibdeps and a
+    # Debian package database, so build the DEB on a Debian host.
     set (CPACK_DEBIAN_PACKAGE_SHLIBDEPS ON)
     set (CPACK_RPM_PACKAGE_LICENSE "DtCyber")
     set (CPACK_RPM_PACKAGE_GROUP "User Interface/Desktops")

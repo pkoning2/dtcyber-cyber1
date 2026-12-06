@@ -9,6 +9,7 @@ sys
 pack
 listings
 wxversion.h
+ptermhelp.h
 pterm.pkg
 pterm*.dmg
 DD6603_C*

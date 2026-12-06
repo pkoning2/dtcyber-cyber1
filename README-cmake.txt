@@ -43,6 +43,21 @@ Static build
       --static reports them.  Static builds of those are not packaged for
       Fedora, so build them from source (see below).
 
+  A static SDL is only useful if its own dependencies are not linked
+  directly.  The Debian SDL3 static library links ALSA, PulseAudio,
+  PipeWire, sndio and the Wayland/DRM stack, so the kit picks up all of
+  them as dependencies.  Fedora's SDL2 static library loads its audio and
+  display backends at run time instead.  To get the same on Debian, build
+  SDL 3 from source with -DSDL_SHARED=OFF -DSDL_STATIC=ON and each
+  backend set to -DSDL_<NAME>_SHARED=ON (ALSA, PULSEAUDIO, PIPEWIRE,
+  SNDIO, X11, WAYLAND, LIBDECOR, LIBDRM, KMSDRM).  Install it under the
+  same prefix as the other static libraries (--libdir=lib64).
+
+  SDL 3.2.10 needs one local fix before it links into a static pterm.
+  src/tray/unix/SDL_tray.c declares g_object_ref and g_object_ref_sink
+  without static.  In a static link they replace GLib's functions, and
+  pterm crashes at the first GTK call.  Add static to both declarations.
+
   Per platform:
     * MinGW-w64: the executable is fully static (-static), so the
       installer needs no runtime DLLs.  Pterm.exe imports only Windows
