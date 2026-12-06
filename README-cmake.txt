@@ -187,6 +187,27 @@ Windows, MinGW-w64 cross build (from Linux or macOS)
   # Produces bin/Pterm.exe.  Copy the wxWidgets, SDL and libsndfile DLLs
   # next to it to run it under Wine or on Windows.
 
+Windows code signing (two steps, for a signing key held elsewhere)
+
+  Authenticode signing needs a code-signing certificate, which the
+  signer holds.  The build does not sign.  The usual sequence is:
+
+    1. Build, then send the unsigned Pterm.exe from the build tree to
+       the signer and get the signed copy back.
+    2. Reconfigure with PTERM_SIGNED_EXE set to the signed file, then
+       package.  The install replaces the built Pterm.exe with the
+       signed copy, so the ZIP and NSIS installer contain it.  The build
+       tree keeps the unsigned program.
+    3. Send the NSIS installer (the pterm-<version>-Windows-*.exe file)
+       to the signer.  Its signature is applied after packaging, so the
+       installer is not rebuilt.
+
+    cmake -DPTERM_SIGNED_EXE=/path/to/Pterm-signed.exe .
+    cmake --install . --prefix /path/to/staging    # or cpack -G NSIS;ZIP
+
+  The DLLs next to Pterm.exe are not signed by this process.  Sign them
+  as well if the signer's policy requires it.
+
   Windows XP (32-bit):
     cmake -G Ninja \
           -DCMAKE_TOOLCHAIN_FILE=<src>/cmake/toolchains/mingw-w64-x86_64.cmake \

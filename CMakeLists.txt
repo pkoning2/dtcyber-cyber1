@@ -65,6 +65,8 @@ set (PTERM_DLL_SEARCH_DIRS "" CACHE PATH
      "Windows: extra directories searched for runtime DLLs (wxWidgets, SDL, libsndfile) at install time")
 set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
      "macOS: code signing identity for Pterm.app, pterm.pkg and the DMG (empty = do not sign)")
+set (PTERM_SIGNED_EXE "" CACHE FILEPATH
+     "Windows: a signed Pterm.exe to install and package in place of the built one (two-step signing; empty = use the built one)")
 set (PTERM_GPG_KEY "" CACHE STRING
      "Sign the kits with this PGP key (id or email) as detached .asc files, plus SHA256SUMS (empty = do not sign)")
 
@@ -515,6 +517,18 @@ elseif (WIN32)
     endif ()
     if (MSVC)
         include (InstallRequiredSystemLibraries)
+    endif ()
+    if (PTERM_SIGNED_EXE)
+        # Two-step signing: the build tree keeps the unsigned program, and
+        # the signed copy replaces it at install time.  Install and CPack
+        # (ZIP and NSIS) therefore package the signed program.
+        if (NOT EXISTS "${PTERM_SIGNED_EXE}")
+            message (FATAL_ERROR "PTERM_SIGNED_EXE does not exist: ${PTERM_SIGNED_EXE}")
+        endif ()
+        install (CODE "
+            file (COPY_FILE \"${PTERM_SIGNED_EXE}\"
+                  \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/Pterm.exe\")
+            message (STATUS \"Installed signed Pterm.exe from ${PTERM_SIGNED_EXE}\")")
     endif ()
     install (FILES CHANGES-pterm.txt pterm-license.txt ptermhelp.mte
              DESTINATION .)
