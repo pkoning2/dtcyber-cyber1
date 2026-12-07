@@ -3,25 +3,34 @@
 #   Name: cmake/PtermMacPackage.cmake
 #
 #   Description:
-#       Script mode helper for the pterm-kit target (macOS).  It makes the
-#       same kit as the Makefile's pterm-kit target:
+#       Script mode helper for the pterm-kit target and for CPack's External
+#       generator (macOS).  It makes the kit the Makefile's pterm-kit makes:
 #
-#         1. install Pterm.app into <outdir>/mac-root/Applications
-#         2. (optional) code sign Pterm.app
+#         1. Pterm.app (with the SDL framework) under <outdir>/mac-root
+#         2. sign: each nested framework, then the app (inside out, no --deep),
+#            and verify the result
 #         3. pkgbuild  -> component package
 #         4. productbuild with pterm-distribution.plist -> pterm.pkg
-#         5. put pterm.pkg in a folder and make a UDZO disk image:
-#            pterm-<version>.dmg
+#            (signed with the installer identity, if one is given)
+#         5. pterm-<version>.dmg holding pterm.pkg
+#         6. sign the disk image, then notarize and staple it, if a notary
+#            profile is given
 #
-#       Signing happens only when PTERM_MAC_CODESIGN names an identity,
-#       as "Paul Koning" does in the Makefile.
+#       Signing is done only with identities that Gatekeeper accepts:
+#       "Developer ID Application" for the app and disk image, and
+#       "Developer ID Installer" for the package.  Development certificates
+#       ("Mac Developer", "Apple Development") are refused by Gatekeeper,
+#       so they are warned about.  Notarization needs a keychain profile
+#       created with "xcrun notarytool store-credentials".
 #
 #       Invoked as (pterm-kit):
 #         cmake -DPTERM_MAC_BINDIR=<build dir> -DPTERM_MAC_SRCDIR=<source dir>
 #               -DPTERM_MAC_OUTDIR=<output dir> -DPTERM_MAC_VERSION=<ver>
 #               -DPTERM_MAC_PKGBUILD=<pterm-pkgbuild.plist>
 #               -DPTERM_MAC_DISTRIBUTION=<distribution plist>
-#               [-DPTERM_MAC_CODESIGN=<identity>]
+#               [-DPTERM_MAC_CODESIGN=<Developer ID Application identity>]
+#               [-DPTERM_MAC_INSTALLER_IDENTITY=<Developer ID Installer identity>]
+#               [-DPTERM_MAC_NOTARY_PROFILE=<notarytool keychain profile>]
 #               -P cmake/PtermMacPackage.cmake
 #
 #--------------------------------------------------------------------------
@@ -38,9 +47,26 @@ foreach (_var PTERM_MAC_SRCDIR PTERM_MAC_OUTDIR PTERM_MAC_VERSION
     endif ()
 endforeach ()
 
+# Identities may be names or 40-character hashes (as "security" lists them).
 set (_sign OFF)
 if (PTERM_MAC_CODESIGN)
     set (_sign ON)
+    if (NOT PTERM_MAC_CODESIGN MATCHES "Developer ID Application|^[0-9A-Fa-f]+$")
+        message (WARNING "\"${PTERM_MAC_CODESIGN}\" is not a Developer ID Application "
+                         "identity.  Gatekeeper (spctl) will reject the kit.")
+    endif ()
+endif ()
+set (_pkgsign OFF)
+if (PTERM_MAC_INSTALLER_IDENTITY)
+    set (_pkgsign ON)
+    if (NOT PTERM_MAC_INSTALLER_IDENTITY MATCHES "Developer ID Installer|^[0-9A-Fa-f]+$")
+        message (WARNING "\"${PTERM_MAC_INSTALLER_IDENTITY}\" is not a Developer ID "
+                         "Installer identity.  Gatekeeper will reject the package.")
+    endif ()
+endif ()
+set (_notary OFF)
+if (PTERM_MAC_NOTARY_PROFILE)
+    set (_notary ON)
 endif ()
 
 # Run one command; stop the whole kit build if it fails.
@@ -49,6 +75,14 @@ function (pt_run)
     if (NOT _rc EQUAL 0)
         message (FATAL_ERROR "command failed (${_rc}): ${ARGN}")
     endif ()
+endfunction ()
+
+# Sign one bundle or disk image.  Code (the app and its frameworks) gets
+# the hardened runtime, which notarization requires.  Each signature has a
+# secure timestamp, as Apple requires for distribution.
+function (pt_sign_code path)
+    pt_run (codesign --force --timestamp --options runtime
+                     -s "${PTERM_MAC_CODESIGN}" "${path}")
 endfunction ()
 
 set (_root "${PTERM_MAC_OUTDIR}/mac-root")
@@ -68,12 +102,17 @@ if (DEFINED PTERM_MAC_STAGE)
 else ()
     pt_run (${CMAKE_COMMAND} --install "${PTERM_MAC_BINDIR}" --prefix "${_root}/Applications")
 endif ()
-
-# 2. Clear extended attributes (as the Makefile does), then sign if an
-#    identity was given
 pt_run (xattr -cr "${_app}")
+
+# 2. Sign inside out: nested frameworks first, then the app.  Nothing may
+#    change in the app after this, or the seal breaks.  Check the result.
 if (_sign)
-    pt_run (codesign --deep -s "${PTERM_MAC_CODESIGN}" "${_app}")
+    file (GLOB _frameworks "${_app}/Contents/Frameworks/*.framework")
+    foreach (_fw IN LISTS _frameworks)
+        pt_sign_code ("${_fw}")
+    endforeach ()
+    pt_sign_code ("${_app}")
+    pt_run (codesign --verify --deep --strict "${_app}")
 endif ()
 
 # 3. Component package.  Its payload is the Applications tree.
@@ -81,14 +120,19 @@ pt_run (pkgbuild --root "${_root}"
                  --component-plist "${PTERM_MAC_PKGBUILD}"
                  "${_comp}/pterm.pkg")
 
-# 4. Product package (the installer), with the same distribution file
+# 4. Product package (the installer), with the same distribution file.
+#    A package is signed by productbuild, not codesign.
+set (_productbuild_sign "")
+if (_pkgsign)
+    set (_productbuild_sign --sign "${PTERM_MAC_INSTALLER_IDENTITY}")
+endif ()
 pt_run (productbuild --distribution "${PTERM_MAC_DISTRIBUTION}"
                      --package-path "${_comp}"
                      --resources "${PTERM_MAC_SRCDIR}"
+                     ${_productbuild_sign}
                      "${_pkg}")
-if (_sign)
-    pt_run (xattr -cr "${_pkg}")
-    pt_run (codesign --deep -s "${PTERM_MAC_CODESIGN}" "${_pkg}")
+if (_pkgsign)
+    pt_run (pkgutil --check-signature "${_pkg}")
 endif ()
 
 # 5. Disk image holding pterm.pkg (as the Makefile does)
@@ -96,9 +140,18 @@ file (COPY "${_pkg}" DESTINATION "${_dmgdir}")
 pt_run (hdiutil create -volname Pterm -srcfolder "${_dmgdir}" -ov "${_tmpdmg}")
 pt_run (hdiutil convert -format UDZO -imagekey zlib-level=9 -o "${_dmg}" "${_tmpdmg}")
 file (REMOVE "${_tmpdmg}")
+
+# 6. Sign the disk image, notarize it with Apple, and staple the ticket so
+#    it verifies offline.  Notarization uploads the image to Apple.
 if (_sign)
-    pt_run (xattr -cr "${_dmg}")
-    pt_run (codesign --deep -s "${PTERM_MAC_CODESIGN}" "${_dmg}")
+    pt_run (codesign --force --timestamp -s "${PTERM_MAC_CODESIGN}" "${_dmg}")
+    pt_run (codesign --verify --verbose=2 "${_dmg}")
+endif ()
+if (_notary)
+    pt_run (xcrun notarytool submit "${_dmg}"
+            --keychain-profile "${PTERM_MAC_NOTARY_PROFILE}" --wait)
+    pt_run (xcrun stapler staple "${_dmg}")
+    pt_run (xcrun stapler validate "${_dmg}")
 endif ()
 
 message (STATUS "Wrote ${_dmg}")

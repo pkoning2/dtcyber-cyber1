@@ -281,9 +281,28 @@ macOS (Makefile-style DMG)
   DragNDrop) is a plain drag-to-Applications image with no installer
   pages, no OS or architecture check, and no license page.
 
-  To sign, give the identity the Makefile uses:
-    cmake -DPTERM_CODESIGN_IDENTITY="Paul Koning" <src>
-  Without it nothing is signed.
+  Signing (optional).  Gatekeeper (spctl) accepts only Developer ID
+  signatures, and notarized disk images.  Use these three identities:
+
+    cmake -DPTERM_CODESIGN_IDENTITY="Developer ID Application: <name> (<team>)" \
+          -DPTERM_INSTALLER_IDENTITY="Developer ID Installer: <name> (<team>)" \
+          -DPTERM_NOTARY_PROFILE=<notarytool profile> <src>
+
+  The app and its frameworks are signed inside out (no --deep), with the
+  hardened runtime and a secure timestamp; the app is verified after
+  signing.  pterm.pkg is signed by productbuild with the installer
+  identity.  The DMG is signed, notarized with Apple (notarytool, needs
+  the profile from "xcrun notarytool store-credentials"), and stapled.
+  Notarization uploads the image to Apple, so it runs only when
+  PTERM_NOTARY_PROFILE is set.
+
+  "Paul Koning" in the Makefile is a self-signed certificate on this Mac
+  (listed as not trusted), so a kit signed with it can never pass spctl.
+  Development certificates ("Mac Developer", "Apple Development") are
+  refused by Gatekeeper too; the build warns about identities that are
+  not Developer ID.
+
+  Without these settings nothing is signed.
 
 Windows installer (NSIS)
 

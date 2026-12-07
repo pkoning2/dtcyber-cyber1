@@ -64,7 +64,11 @@ option (PTERM_WINXP "Windows MinGW builds: target Windows XP (API level 5.1, PE 
 set (PTERM_DLL_SEARCH_DIRS "" CACHE PATH
      "Windows: extra directories searched for runtime DLLs (wxWidgets, SDL, libsndfile) at install time")
 set (PTERM_CODESIGN_IDENTITY "" CACHE STRING
-     "macOS: code signing identity for Pterm.app, pterm.pkg and the DMG (empty = do not sign)")
+     "macOS: Developer ID Application identity for Pterm.app and the DMG (empty = do not sign)")
+set (PTERM_INSTALLER_IDENTITY "" CACHE STRING
+     "macOS: Developer ID Installer identity for pterm.pkg (empty = do not sign the package)")
+set (PTERM_NOTARY_PROFILE "" CACHE STRING
+     "macOS: notarytool keychain profile; if set, the DMG is notarized and stapled")
 set (PTERM_SIGNED_EXE "" CACHE FILEPATH
      "Windows: a signed Pterm.exe to install and package in place of the built one (two-step signing; empty = use the built one)")
 set (PTERM_GPG_KEY "" CACHE STRING
@@ -576,6 +580,8 @@ if (APPLE)
             -DPTERM_MAC_PKGBUILD=${CMAKE_CURRENT_SOURCE_DIR}/pterm-pkgbuild.plist
             -DPTERM_MAC_DISTRIBUTION=${CMAKE_CURRENT_BINARY_DIR}/pterm-distribution.plist
             -DPTERM_MAC_CODESIGN=${PTERM_CODESIGN_IDENTITY}
+            -DPTERM_MAC_INSTALLER_IDENTITY=${PTERM_INSTALLER_IDENTITY}
+            -DPTERM_MAC_NOTARY_PROFILE=${PTERM_NOTARY_PROFILE}
             -P ${CMAKE_CURRENT_SOURCE_DIR}/cmake/PtermMacPackage.cmake
         COMMENT "Building pterm-${PROJECT_VERSION}.dmg"
         VERBATIM)
@@ -636,6 +642,8 @@ if (APPLE)
     set (CPACK_PTERM_PKGBUILD "${CMAKE_CURRENT_SOURCE_DIR}/pterm-pkgbuild.plist")
     set (CPACK_PTERM_DISTRIBUTION "${CMAKE_CURRENT_BINARY_DIR}/pterm-distribution.plist")
     set (CPACK_PTERM_CODESIGN "${PTERM_CODESIGN_IDENTITY}")
+    set (CPACK_PTERM_INSTALLER_IDENTITY "${PTERM_INSTALLER_IDENTITY}")
+    set (CPACK_PTERM_NOTARY_PROFILE "${PTERM_NOTARY_PROFILE}")
 elseif (WIN32)
     # Native or MinGW cross build.  makensis runs on the build host, so the
     # cross build can make the installer too (CPACK_NSIS_EXECUTABLE if needed).
