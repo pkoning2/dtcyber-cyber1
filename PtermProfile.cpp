@@ -18,9 +18,15 @@ const bool PtermProfile::m_showMenuBar = true;
 
 bool ScaleHalfStepSupported (void)
 {
-    // Same test the frame uses to offer the half-step zoom menu items
+#if wxCHECK_VERSION (3, 1, 0)
+    // Same test the frame uses to offer the half-step zoom menu items.
+    // wxDisplay::GetScaleFactor is not in wxWidgets 3.0 (MinGW builds),
+    // so there the half-step items are not offered.
     wxDisplay dsp;
     return dsp.GetScaleFactor () == 2.0;
+#else
+    return false;
+#endif
 }
 
 wxFileName ProfileFileName (wxString profile)
