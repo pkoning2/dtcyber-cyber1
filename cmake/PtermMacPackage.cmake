@@ -12,7 +12,7 @@
 #         3. pkgbuild  -> component package
 #         4. productbuild with pterm-distribution.plist -> pterm.pkg
 #            (signed with the installer identity, if one is given)
-#         5. pterm-<version>.dmg holding pterm.pkg
+#         5. pterm-<version>.dmg holding pterm.pkg and CHANGES-pterm.txt
 #         6. sign the disk image, then notarize and staple it, if a notary
 #            profile is given
 #
@@ -135,8 +135,10 @@ if (_pkgsign)
     pt_run (pkgutil --check-signature "${_pkg}")
 endif ()
 
-# 5. Disk image holding pterm.pkg (as the Makefile does)
+# 5. Disk image holding pterm.pkg (as the Makefile does), plus the release
+#    history beside it, so it is visible as soon as the image opens.
 file (COPY "${_pkg}" DESTINATION "${_dmgdir}")
+file (COPY "${PTERM_MAC_SRCDIR}/CHANGES-pterm.txt" DESTINATION "${_dmgdir}")
 pt_run (hdiutil create -volname Pterm -srcfolder "${_dmgdir}" -ov "${_tmpdmg}")
 pt_run (hdiutil convert -format UDZO -imagekey zlib-level=9 -o "${_dmg}" "${_tmpdmg}")
 file (REMOVE "${_tmpdmg}")
