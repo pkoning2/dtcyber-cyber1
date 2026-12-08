@@ -534,8 +534,10 @@ elseif (WIN32)
                   \"\$ENV{DESTDIR}\${CMAKE_INSTALL_PREFIX}/bin/Pterm.exe\")
             message (STATUS \"Installed signed Pterm.exe from ${PTERM_SIGNED_EXE}\")")
     endif ()
-    install (FILES CHANGES-pterm.txt pterm-license.txt ptermhelp.mte
-             DESTINATION .)
+    install (FILES CHANGES-pterm.txt pterm-license.txt DESTINATION .)
+    # The help floppy is read from the program's own directory (the
+    # resources dir, which on Windows is bin, next to Pterm.exe).
+    install (FILES ptermhelp.mte DESTINATION bin)
 else ()
     install (TARGETS pterm RUNTIME DESTINATION bin)
     foreach (_lang IN LISTS PTERM_LANGUAGES)
