@@ -125,28 +125,30 @@ Bugfixes.
 Removed "Mail command" preference setting.  Mail is now always
 available, implemented by opening the "mailto:" URL.
 
-V6.0.5, August 2021:
+V6.1.0, December 2026:
 
-NOTE: The Mac release of this version is the last one to support Mac
-OS versions earlier than 10.10, and the last to include PowerPC
-support.  Linux binary kits are no longer supplied; Linux users
-should build Pterm from the source tar archive.
+New features:
 
-Bugfixes.
-
-Moved "Enable control characters" profile setting to the Emulation
-tab, which is a somewhat more obvious spot for it than the Title tab.
-This does not apply to Mac, which does not have that setting.
-
-Add scale 3.5 (if Retina) and scale 4 menu options.
-
-V6.0.6, April 2025:
-
-New Mac kit to fix a problem with the previous version not installing
-on recent versions of Mac OS.  Note: as previously announced, the Mac
-version is for Mac OS 10.10 or later only, universal binary for X86
-and Apple Silicon.
+- Linux kits (DEB, RPM) are supplied again, statically linked.
+- Windows (32-bit) kit, for Windows XP or later.
+- CMake build, with packaging for Linux, Windows and macOS.
+- Half-step zoom (0.5x to 3.5x) on HiDPI displays: Retina Macs,
+  Windows at 200% scaling, and GTK at scale 2.
+- Scale 4 zoom menu option.
+- Start in full screen option.
+- Per-profile option to confirm before closing a window or exiting.
+- Sound and build ported to SDL 3; SDL 2 is still supported.
+- "Enable control characters" moved to the Emulation tab (not on Mac).
 
 Bugfixes:
-Fix wrong first character if text was erased and then new text
-entered, and a "copy text" operation is done on the result.
+
+- Crashes from GUI calls on network and audio threads, and on close.
+- Wrong first character after erase, then copy text.
+- Windows Help button: help floppy now installed beside Pterm.exe.
+- Help floppy data updated to microTutor help 1.0.5.
+- Keyboard focus bug and an error-reporting bug fixed.
+
+Platforms:
+
+- Mac OS 10.13 or later; universal binary for Intel and Apple silicon.
+- No PowerPC support.

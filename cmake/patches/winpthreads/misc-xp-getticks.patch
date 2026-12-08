@@ -1,0 +1,43 @@
+--- a/src/misc.c
++++ b/src/misc.c
+@@ -55,10 +55,27 @@
+ static unsigned long long
+ _pthread_get_tick_count (long long *frequency)
+ {
+-#if defined (_WIN32_WINNT) && (_WIN32_WINNT >= _WIN32_WINNT_VISTA)
+-  (void) frequency; /* unused */
+-  return GetTickCount64 ();
+-#else
++  /* GetTickCount64 is Vista and later.  Look it up at run time rather
++     than importing it, so the DLL still loads on Windows XP; the
++     QueryPerformanceCounter path below is used when it is missing. */
++  typedef ULONGLONG (WINAPI *get_tick_count64_fn) (void);
++  static get_tick_count64_fn get_tick_count64 = NULL;
++  static int resolved = 0;
++
++  if (!resolved)
++  {
++    HMODULE k32 = GetModuleHandleW (L"kernel32.dll");
++    if (k32 != NULL)
++      get_tick_count64 = (get_tick_count64_fn)
++        (void *) GetProcAddress (k32, "GetTickCount64");
++    resolved = 1;
++  }
++  if (get_tick_count64 != NULL)
++  {
++    (void) frequency; /* unused */
++    return get_tick_count64 ();
++  }
++  {
+   LARGE_INTEGER freq, timestamp;
+ 
+   if (*frequency == 0)
+@@ -74,7 +91,7 @@
+ 
+   /* Fallback */
+   return GetTickCount ();
+-#endif
++  }
+ }
+ 
+ /* A wrapper around WaitForSingleObject() that ensures that
