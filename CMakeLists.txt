@@ -357,9 +357,11 @@ if (APPLE OR WIN32)
     set_target_properties (pterm PROPERTIES OUTPUT_NAME Pterm)
 endif ()
 
+# The generated directory comes first so that <ptermhelp.h> and <wxversion.h>
+# find the generated copies, not stale ones the Makefile left in the source tree.
 target_include_directories (pterm PRIVATE
-    ${CMAKE_CURRENT_SOURCE_DIR}
     ${PTERM_GEN_DIR}
+    ${CMAKE_CURRENT_SOURCE_DIR}
     ${SNDFILE_INCLUDE_DIR})
 
 # Windows XP: compile against the XP API level and mark the image as 5.1.

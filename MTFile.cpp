@@ -15,7 +15,14 @@
 // from the actual floppy file which is packaged with the program.
 u8 MTIMAGE[128L * 64L * 154L] = {
 #if defined (__WXGTK__)
+// The CMake build generates ptermhelp.h into its build directory and
+// selects it with the include path; the quoted form would find a stale
+// copy left in the source tree by the Makefile build.
+#if defined (PTERM_CMAKE_BUILD)
+#include <ptermhelp.h>
+#else
 #include "ptermhelp.h"
+#endif
 #endif
 };
 static bool mtimage_loaded = false;
