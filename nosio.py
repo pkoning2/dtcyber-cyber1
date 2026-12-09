@@ -610,6 +610,32 @@ class platodisk (disk):
             wl.extend (s)
         return wl
 
+    def writeblk (self, blk, data):
+        """Write a PLATO block at the given block number.  The data is
+        320 60-bit words (no control words), written as 5 sectors.
+        Sector control words are written as zero, which is what the
+        pack images seen so far contain.
+        """
+        if len (data) != 320:
+            raise ValueError ("PLATO block must be 320 words")
+        for i in range (5):
+            self.write (blk * 5 + i, 0, 0, data[i * 64:(i + 1) * 64])
+
+class masterdisk (platodisk):
+    """PLATO masterfile (CDC style virtual pack).  Each sector is 480
+    bytes holding 64 60-bit words, with no control words.  Blocks are
+    5 sectors, as on a disk pack.
+    """
+    def readblk (self, blk):
+        """Read a PLATO block at the given block number.  Return data
+        is a 320 entry list of 60 bit words.
+        """
+        wl = [ ]
+        for i in range (5):
+            self.seek ((blk * 5 + i) * 480)
+            wl.extend (self.readsec (64))
+        return wl
+
 class nosfile:
     def __init__ (self, disk, ent):
         self.disk = disk
