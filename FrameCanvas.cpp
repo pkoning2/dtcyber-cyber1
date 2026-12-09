@@ -50,6 +50,15 @@ by making the bitmap itself different.
 // or parts of composite characters.  The output is the Unicode character
 // we want to use for that sequence.
 
+#if defined (__WXMAC__)
+// Pasteboard access for Mac, in fixmac.m (see ptermMacPasteboardText)
+extern "C"
+{
+    char *ptermMacPasteboardText (void);
+    int ptermMacPasteboardHasText (void);
+}
+#endif
+
 #include "ptermkeytabs.h"
 
 // the application icon (under Windows and OS/2 it is in resources)
@@ -3035,6 +3044,20 @@ void PtermFrame::OnMacro9 (wxCommandEvent &)
 
 void PtermFrame::OnPaste (wxCommandEvent &event)
 {
+    wxString text;
+
+#if defined (__WXMAC__)
+    // wxWidgets' Cocoa clipboard misses text copied by other applications,
+    // so read the pasteboard directly.
+    char *utf8 = ptermMacPasteboardText ();
+    if (utf8 == NULL)
+    {
+        wxLogWarning (_("No text data on clipboard"));
+        return;
+    }
+    text = wxString::FromUTF8 (utf8);
+    free (utf8);
+#else
     if (!wxTheClipboard->Open ())
     {
         wxLogError (_("Can't open clipboard."));
@@ -3050,31 +3073,33 @@ void PtermFrame::OnPaste (wxCommandEvent &event)
         return;
     }
 
-    wxTextDataObject text;
+    wxTextDataObject data;
 
-    if (!wxTheClipboard->GetData (text))
+    if (!wxTheClipboard->GetData (data))
     {
         wxLogError (_("Can't paste data from the clipboard"));
+        wxTheClipboard->Close ();
+        return;
+    }
+    text = data.GetText ();
+
+    wxTheClipboard->Close ();
+#endif
+
+    m_pasteText = text;
+    m_pasteLen = m_pasteText.Len ();
+    m_pasteIndex = 0;
+    if (m_autoLF != 0)
+    {
+        m_pasteNextIndex = 0;
     }
     else
     {
-        m_pasteText = text.GetText ();
-        m_pasteLen = m_pasteText.Len ();
-        m_pasteIndex = 0;
-        if (m_autoLF != 0)
-        {
-            m_pasteNextIndex = 0;
-        }
-        else
-        {
-            m_pasteNextIndex = -1;  // "don't do anything"
-        }
-        m_pasteTimer.Start (m_charDelay, true);
-        m_pastePrint = (event.GetId () == Pterm_PastePrint);
-        m_pasteLinePos = 0;
+        m_pasteNextIndex = -1;  // "don't do anything"
     }
-
-    wxTheClipboard->Close ();
+    m_pasteTimer.Start (m_charDelay, true);
+    m_pastePrint = (event.GetId () == Pterm_PastePrint);
+    m_pasteLinePos = 0;
 }
 
 void PtermFrame::OnUpdateUIPaste (wxUpdateUIEvent& event)
@@ -3085,7 +3110,11 @@ void PtermFrame::OnUpdateUIPaste (wxUpdateUIEvent& event)
     wxLogNull nolog;
 #endif
 
+#if defined (__WXMAC__)
+    event.Enable (ptermMacPasteboardHasText ());
+#else
     event.Enable (wxTheClipboard->IsSupported (wxDF_TEXT));
+#endif
 }
 
 void PtermFrame::OnSaveScreen (wxCommandEvent &)
