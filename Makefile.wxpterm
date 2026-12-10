@@ -239,14 +239,39 @@ endif
 
 mofiles: $(MOFILES)
 
+# Files in the source tarball besides the compiled sources (PTSRCS): the
+# build files, documentation, icons and resources, Windows and macOS
+# packaging, and the CMake build.  The CMake files are listed by wildcard so
+# new ones are picked up.
+PTEXTRAS = ptermversion.h license.txt pterm-license.txt pterm-license.rtf \
+	README-build.txt README-cmake.txt CHANGES-pterm.txt \
+	Makefile Makefile.wxpterm Makefile.common \
+	languages \
+	getkitver.py wxversion.py PtermHelpHeader.py sourcefiles.py \
+	ptermhelp.mte pterm.rc resource.h fixmac.m \
+	pterm_32.xpm pterm_32.ico pterm.ico pterm.icns pterm-info.plist \
+	pterm.spec pterm.iss pterm-distribution.plist pterm-pkgbuild.plist \
+	magnavox.bmp \
+	CMakeLists.txt CMakePresets.json \
+	$(wildcard cmake/*.cmake cmake/*.in cmake/toolchains/*.cmake)
+
 ifneq ("$(PTSRCS)", "")
 pterm-tar: pterm-$(PTERMVERSION).tar.bz2
 
-pterm-$(PTERMVERSION).tar.bz2: ptermversion.h license.txt pterm-license.txt README-build.txt CHANGES-pterm.txt $(PTSRCS) Makefile Makefile.wxpterm Makefile.common languages getkitver.py wxversion.py PtermHelpHeader.py ptermhelp.mte
+# The message catalogs are copied, not listed as prerequisites: naming a
+# .po file here would make make update it (msgmerge) from pterm.pot.
+PTPOS = $(addsuffix /pterm.po,$(LANGUAGES))
+
+# Copy the files into a staging tree (no links, so the archive is only what
+# is listed), then archive that.
+pterm-$(PTERMVERSION).tar.bz2: $(PTSRCS) $(PTEXTRAS)
+	rm -rf pterm-$(PTERMVERSION)
 	mkdir pterm-$(PTERMVERSION)
-	cd pterm-$(PTERMVERSION); for f in $(LANGUAGES); do mkdir $$f; cd $$f; ln -s ../../$$f/pterm.po .; cd ..; done
-	cd pterm-$(PTERMVERSION); for f in $^ ; do ln -s ../$$f .; done
-	tar chjf pterm-$(PTERMVERSION).tar.bz2 pterm-$(PTERMVERSION)
+	for f in $(PTSRCS) $(PTEXTRAS) $(PTPOS); do \
+	    mkdir -p pterm-$(PTERMVERSION)/`dirname $$f` && \
+	    cp $$f pterm-$(PTERMVERSION)/$$f || exit 1; \
+	done
+	tar cjf pterm-$(PTERMVERSION).tar.bz2 pterm-$(PTERMVERSION)
 	rm -rf pterm-$(PTERMVERSION)
 endif
 
