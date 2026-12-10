@@ -186,14 +186,35 @@ endif ()
 find_path (SNDFILE_INCLUDE_DIR sndfile.h)
 if (PTERM_STATIC)
     # The static archive is found by its full file name; the shared
-    # library name would otherwise be picked up.  Its own dependencies
-    # (FLAC, Ogg, Vorbis, Opus, mpg123) come from sndfile.pc --static.
+    # library name would otherwise be picked up.
     find_library (PTERM_SNDFILE_STATIC_LIBRARY NAMES libsndfile.a)
     set (SNDFILE_LIBRARY "${PTERM_SNDFILE_STATIC_LIBRARY}")
+else ()
+    # Prefer the shared library, as the Makefile's -lsndfile does.  A static
+    # archive found first (for example in /usr/local) would need its codec
+    # libraries linked too, which is handled below.
+    set (_sndfile_suffixes ${CMAKE_FIND_LIBRARY_SUFFIXES})
+    if (NOT WIN32 AND NOT APPLE)
+        set (CMAKE_FIND_LIBRARY_SUFFIXES .so)
+    endif ()
+    find_library (SNDFILE_LIBRARY NAMES sndfile sndfile-1 libsndfile-1)
+    set (CMAKE_FIND_LIBRARY_SUFFIXES ${_sndfile_suffixes})
+    if (NOT SNDFILE_LIBRARY)
+        find_library (SNDFILE_LIBRARY NAMES sndfile sndfile-1 libsndfile-1)
+    endif ()
+endif ()
+if (NOT SNDFILE_INCLUDE_DIR OR NOT SNDFILE_LIBRARY)
+    message (FATAL_ERROR "libsndfile not found (need sndfile.h and the library; "
+                         "libsndfile.a when PTERM_STATIC is ON).")
+endif ()
+
+# A static libsndfile needs its own dependencies (FLAC, Ogg, Vorbis, Opus,
+# mpg123) at link time.  They come from sndfile.pc --static.
+set (PTERM_SNDFILE_DEPS "")
+if (SNDFILE_LIBRARY MATCHES "[.]a$")
     find_package (PkgConfig QUIET)
     if (PKG_CONFIG_FOUND)
         pkg_check_modules (PTERM_SNDFILE_PC QUIET sndfile)
-        set (PTERM_SNDFILE_DEPS "")
         foreach (_flag IN LISTS PTERM_SNDFILE_PC_STATIC_LDFLAGS)
             # -lm stays shared (no libm.a without glibc-static); it is
             # linked below with the other C library items.
@@ -202,12 +223,6 @@ if (PTERM_STATIC)
             endif ()
         endforeach ()
     endif ()
-else ()
-    find_library (SNDFILE_LIBRARY NAMES sndfile sndfile-1 libsndfile-1)
-endif ()
-if (NOT SNDFILE_INCLUDE_DIR OR NOT SNDFILE_LIBRARY)
-    message (FATAL_ERROR "libsndfile not found (need sndfile.h and the library; "
-                         "libsndfile.a when PTERM_STATIC is ON).")
 endif ()
 
 # Python 3 generates the help floppy header (ptermhelp.h).
