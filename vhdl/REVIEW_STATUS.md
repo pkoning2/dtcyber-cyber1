@@ -20,7 +20,7 @@ Review of the logic modules in this directory against the 60042700 schematic pag
 | nc | u3 second input g -> h; deleted stray u4 |
 | hs | deleted stray u24 |
 | kn | added NAND(t13, e) for circle 54 feeding u24; exported `tp6` |
-| nn | nnslice gained `tp_a` (t1) and `tp_b` (t5) ports; top exports tp1, tp2, tp5, tp6 |
+| nn | nnslice gained `tpa` (t1) and `tpb` (t5) ports; top exports tp1, tp2, tp5, tp6 |
 | we | reverted to the pre-rewrite latch model (10 `latch`, clk = NOT P11, data P1..P27). Page 139 confirms the set gates use A/B = NOT P11 and the resets use C/D = P11. Triangles 1 to 6 are not exported (test-point-only) |
 | ko | declared missing signal `c`; updated stale `koslice` component to match its entity |
 | ro | renamed duplicate instance label `u32` to `u33` |

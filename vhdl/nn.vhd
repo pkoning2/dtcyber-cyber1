@@ -26,8 +26,8 @@ entity nnslice is
       i3 : in  logicsig;
       x : out logicsig;
       y : out logicsig;
-      tp_a : out logicsig;
-      tp_b : out logicsig);
+      tpa : out logicsig;
+      tpb : out logicsig);
 
 end nnslice;
 architecture gates of nnslice is
@@ -100,8 +100,8 @@ begin -- gates
 
 
 
-  tp_a <= t1;
-  tp_b <= t5;
+  tpa <= t1;
+  tpb <= t5;
 
 end gates;
 
@@ -175,8 +175,8 @@ architecture gates of nn is
       i3 : in  logicsig;
       x : out logicsig;
       y : out logicsig;
-      tp_a : out logicsig;
-      tp_b : out logicsig);
+      tpa : out logicsig;
+      tpb : out logicsig);
 
   end component;
 
@@ -207,7 +207,7 @@ begin -- gates
     i3 => p8,
     x => x,
     y => y,
-    tp_a => tp2);
+    tpa => tp2);
 
 
   u3 : nnslice port map (
@@ -218,7 +218,7 @@ begin -- gates
     i3 => p3,
     x => t1,
     y => t2,
-    tp_a => tp1);
+    tpa => tp1);
 
 
   u4 : g2 port map (
@@ -236,7 +236,7 @@ begin -- gates
     i3 => p26,
     x => t3,
     y => t4,
-    tp_b => tp5);
+    tpb => tp5);
 
 
   u6 : g5 port map (
@@ -257,7 +257,7 @@ begin -- gates
     i3 => p21,
     x => t5,
     y => t6,
-    tp_a => tp6);
+    tpa => tp6);
 
 
   u8 : g5 port map (
