@@ -69,6 +69,13 @@
 */
 #define dtNC -1   /* connFd value for "socket was closed" */
 
+/* Time (ms) between data callbacks once the peer has disconnected */
+#if defined(_WIN32)
+#define DROPWAIT 1000
+#else
+#define DROPWAIT 10000
+#endif
+
 /*
 **  -----------------------
 **  Private Macro Functions
@@ -463,6 +470,7 @@ void dtClose (NetFet *fet, bool hard)
     {
     NetPortSet *ps;
     bool useThread = FALSE;
+    bool graceful;
 
     /*
     **  Return success if already closed.
@@ -480,14 +488,8 @@ void dtClose (NetFet *fet, bool hard)
     /*
     **  Mark the FET as closing down.
     */
-    if (hard || fet->sendend == fet->sendfirst)
-        {
-        fet->closing = 2;
-        }
-    else
-        {
-        fet->closing = 1;
-        }
+    graceful = !hard && fet->sendend != fet->sendfirst;
+    fet->closing = graceful ? 1 : 2;
     
     /*
     **  Call the connection callback for the portset, and remove this
@@ -541,7 +543,7 @@ void dtClose (NetFet *fet, bool hard)
         sem_post (rsemp (fet));
 
         /*
-        **  Wait for the receive thread to finish.
+        **  On a hard close, wait for the receive thread to finish.
         **
         **  This matters because that thread calls the portset data
         **  callback, and both the callback argument and the NetPortSet
@@ -550,7 +552,13 @@ void dtClose (NetFet *fet, bool hard)
         **  still be running -- or about to start -- on memory that has
         **  already been freed and reused.
         **
-        **  The exception is the disconnect path, where the receive thread
+        **  On a graceful close we do not wait: the receive thread only
+        **  finishes once the send thread has sent everything that is still
+        **  queued, and that takes as long as the peer cares to make it.
+        **  So a caller that is about to free the portset or the callback
+        **  argument must use a hard close.
+        **
+        **  The other exception is the disconnect path, where the receive thread
         **  calls dtClose from inside that very callback.  A thread cannot
         **  join itself, and no wait is needed there: once dtClose returns
         **  the receive thread touches only the FET, never the portset or
@@ -559,7 +567,7 @@ void dtClose (NetFet *fet, bool hard)
         */
         if (rcvValid)
             {
-            if (rcvIsSelf)
+            if (rcvIsSelf || graceful)
                 {
                 dtThreadDetach (rcvThread);
                 }
@@ -1311,6 +1319,7 @@ static dtThreadFun (dtDataThread, param)
     NetFet *np = (NetFet *) param;
     NetPortSet *ps = np->ps;
     int bytes = 0;
+    int i;
 
     /*
     **  Publish our identity so dtClose can tell whether it is being
@@ -1381,14 +1390,23 @@ static dtThreadFun (dtDataThread, param)
         if (!(np->connected))
             {
             /*
-            **  If connection was closed by other end earlier, sleep
-            **  a second to let other threads see it and deal with it.
+            **  If connection was closed by other end earlier, wait
+            **  a while to let other threads see it and deal with it.
+            **  Sleep in short steps, because dealing with it means calling
+            **  dtClose, and that waits for this thread to finish.
             */
+            for (i = 0; i < DROPWAIT / 10; i++)
+                {
+                if (!emulationActive || !dtActive (np))
+                    {
+                    break;
+                    }
 #if defined(_WIN32)
-            Sleep (1000);
+                Sleep (10);
 #else
-            usleep (10000000);
+                usleep (10000);
 #endif
+                }
             }
         else
             {
@@ -1415,7 +1433,7 @@ static dtThreadFun (dtDataThread, param)
 #if defined(_WIN32)
                 Sleep (10);
 #else
-                usleep (100000);
+                usleep (10000);
 #endif
                 }
             else if (bytes < 0)
