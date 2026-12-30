@@ -93,6 +93,7 @@ entity nf is
       p23 : in  logicsig;
       p25 : in  logicsig;
       p2 : out logicsig;
+      p4_tp1 : out logicsig;
       p6_tp2 : out logicsig;
       p8_tp3 : out logicsig;
       p10 : out logicsig;
@@ -132,7 +133,6 @@ architecture gates of nf is
   signal b : logicsig;
   signal c : logicsig;
   signal d : logicsig;
-  signal p4_tp1 : logicsig;
   signal t1 : logicsig;
   signal t2 : logicsig;
 
