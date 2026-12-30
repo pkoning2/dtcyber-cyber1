@@ -2,6 +2,7 @@
 work-obj93.cf
 cdc6600.vhd
 chassis*.vhd
+*.clocks
 *.ghw
 cdc_tb
 cdc_tb2

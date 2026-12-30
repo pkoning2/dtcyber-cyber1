@@ -399,7 +399,7 @@ class Chassis (cmodule.cmod):
                                                               self)
         return inst
     
-def wire_delay (wlen):
+def wire_delay (wlen, adj = 0):
     """Return the wire delay for a wire of the specified length
     in inches.  Delay is returned in units of 5 ns, since that is
     the timing granularity we use in this model, rounded down to an
@@ -410,7 +410,7 @@ def wire_delay (wlen):
     if not wlen:
         return 0
     try:
-        if wlen.lower ().startswith ("t"):
+        if isinstance (wlen, str) and wlen.lower ().startswith ("t"):
             # Delay given in ns
             wlen = int (wlen[1:])
             wlen, x = divmod (wlen, 5)
@@ -420,13 +420,14 @@ def wire_delay (wlen):
             wlen = int (wlen)
             if wlen < 1 or wlen > 180:
                 raise ValueError
+            wlen += adj
             if wlen < real_length:
                 wlen = 0
             # Convert length to delay time, truncated to 5 ns multiple.
             wlen = int (((wlen / 12.) * 1.3) / 5.)
     except (TypeError, ValueError):
-        error ("invalid wire length {} pin {} in {}",
-               wlen, pnum, curslot)
+        error ("invalid wire length {}", wlen)
+        raise
     return wlen
 
 class Connector (object):
@@ -633,7 +634,7 @@ class Connector (object):
                     try:
                         tcon = self.chassis.connectors[toslot]
                     except KeyError:
-                        error ("Connection to unused slot {}", toslot)
+                        error ("Connection to unused slot {} pin {}", toslot, topin)
                         continue
                     tmpin = tcon.modpin (topin)
                     reverse = wl[toslot]

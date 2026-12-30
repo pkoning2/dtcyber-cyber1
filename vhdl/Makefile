@@ -3,9 +3,10 @@
 VLIB = work-obj93.cf
 HOST := $(shell uname)
 MACHINE := $(shell uname -m)
-CHASSIS_SRCS := chassis1.wlist chassis2.wlist chassis5.wlist chassis11.wlist 
+CHASSIS_SRCS := chassis1.wlist chassis2.wlist chassis5.wlist chassis6.wlist chassis7.wlist chassis8.wlist chassis11.wlist 
 CHASSIS_CORRF := $(wildcard $(subst .wlist,.corr,$(CHASSIS_SRCS)))
-CHASSIS_CLKS := $(wildcard $(subst .wlist,clocks.corr,$(CHASSIS_SRCS)))
+CHASSIS_JSON := $(wildcard $(subst .wlist,.json,$(CHASSIS_SRCS)))
+CHASSIS_CLKS := $(subst .json,.clocks,$(CHASSIS_JSON))
 CHASSIS_MCORR := $(wildcard $(subst .wlist,model.corr,$(CHASSIS_SRCS)))
 CHASSIS_CORR := $(foreach fn,$(CHASSIS_CORRF) $(CHASSIS_CLKS) $(CHASSIS_MCORR),-p $(fn))
 CHASSIS_V = $(CHASSIS_SRCS:.wlist=.vhd)
@@ -27,7 +28,8 @@ LINKSWITCH := -Wl,
 #CCOPTS := -arch i386
 #ASMOPTS := -Wa,-arch -Wa,i386
 #LDOPTS := -Wl,-arch -Wl,i386
-CCOPTS := -m64
+#CCOPTS := -m64
+CCOPTS := -O3
 GOPTS := -Wc,$(CCOPTS)
 #endif
 
@@ -52,8 +54,11 @@ cdc_tb2: $(VLIB) chassis12.vhd
 %.o : %.c
 	$(CC) -O2  $(CFLAGS) $(CCOPTS) -I .. -I . -c $<
 
-cdc6600.d cdc6600.vhd $(CHASSIS_V) :
+cdc6600.d cdc6600.vhd $(CHASSIS_V) : $(CHASSIS_SRCS) $(CHASSIS_CLKS) $(CHASSIS_CORRF) $(CHASSIS_MCORR)
 	./wlist.py -v -d cdc6600.d  $(CHASSIS_SRCS) $(CABLE_SRCS) $(CHASSIS_CORR)
+
+%.clocks : %.json
+	./setclock.py $<
 
 chassis12.d chassis12.vhd : chassis12.wlist wlist.py 
 	./wlist.py -v -d chassis12.d -t - chassis12.wlist -p chassis12.corr -p chassis12clocks.corr -p chassis12model.corr
@@ -72,6 +77,6 @@ sim2: cdc_tb2
 
 $(TOP): $(CHASSIS_O)
 
-include $(CHASSIS_D)
-include cdc6600.d
-include chassis12.d
+#include $(CHASSIS_D)
+#include cdc6600.d
+#include chassis12.d
