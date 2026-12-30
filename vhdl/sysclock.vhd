@@ -28,7 +28,7 @@ architecture beh of sysclock is
 begin  -- beh
   clk: process
     variable phase : integer := 0;
-    variable i, j : integer;
+    variable j : integer;
   begin
     while TRUE loop
       sysclk (0 to 19) <= (others => '0');
