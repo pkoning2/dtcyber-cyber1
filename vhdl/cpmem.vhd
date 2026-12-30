@@ -247,7 +247,7 @@ entity cpmem is
     p26                : out coaxsigs;  -- write resume to PP
     p101, p102         : in coaxsigs;   -- write trunk from control
     p103, p104, p105, p106 : in coaxsigs; -- write data trunk from ecs
-    p107, p108, p109   : in coaxsigs;   -- write data trunk from lower regs
+    p107, p108         : in coaxsigs;   -- write data trunk from lower regs
     p110, p111         : in coaxsigs;   -- write data trunk from upper regs
     reset  : in  logicsig;              -- power-up reset
     sysclk             : in  clocks);   -- clocks
@@ -293,7 +293,6 @@ architecture beh of cpmem is
   alias wrecs4 : coaxsigs is p106;
   alias wrregl1 : coaxsigs is p107;     -- write data from lower regs
   alias wrregl2 : coaxsigs is p108;
-  alias wrregl3 : coaxsigs is p109;
   alias wrregu1 : coaxsigs is p110;     -- write data from upper regs
   alias wrregu2 : coaxsigs is p111;
   alias wrctrl1 : coaxsigs is p101;     -- write data from control
@@ -332,7 +331,7 @@ architecture beh of cpmem is
   signal bank : bankaddr;
   signal iwppu, iwctrl, iwreg, iwecs : coaxword;
   signal lwpdata : coaxword;            -- latched PP data
-  signal lwdata : coaxword;
+  signal lwrdata, lwcdata : coaxword;   -- latched register and control data
   signal twdata : cpword;
   signal trdata : rvec_t;               -- read contributions from banks
   signal rdata : coaxword;              -- merged read data to trunks
@@ -378,7 +377,6 @@ begin  -- beh
   end process;
 
   -- capture the write data cables from the various sources
-  -- todo: ppu, regs
   -- ECS is done the easy way:
   iwecs <= wrecs4 (14 downto 0) & wrecs3 (14 downto 0) &
            wrecs2 (14 downto 0) & wrecs1 (14 downto 0);
@@ -402,7 +400,16 @@ begin  -- beh
              41 => wrctrl1(16), 40 => wrctrl1(15), 39 => wrctrl1(14),
              38 => wrctrl1(13), 37 => wrctrl1(12), 36 => wrctrl1(11),
              others => '0');
-  
+
+  iwreg <= wrregu2 (6 downto 0)   & -- bits 59..53
+           wrregu2 (17 downto 10) & -- bits 52..45
+           wrregu1 (6 downto 0)   & -- bits 44..38
+           wrregu1 (17 downto 16) & -- bits 37..36
+           wrregl2 (9 downto 0)   & -- bits 35..26
+           wrregl2 (17 downto 10) & -- bits 25..18
+           wrregl1 (9 downto 0)   & -- bits 17..8
+           wrregl1 (17 downto 10);  -- bits 7..0
+           
   -- Latch the correct write data.  PPU write data (from the write
   -- pyramid) is unusual because that it sent just once, at the time
   -- the address is sent to the stunt box.  That means before the
@@ -416,23 +423,35 @@ begin  -- beh
       clr => iwresume,                  -- clear on write resume
       ibus => iwppu,
       obus => lwpdata);
-      
-  wlatch : process (sysclk(19))
+
+  reglatch : ireg
+    port map (
+      clr => sysclk(11),
+      ibus => iwreg,
+      obus => lwrdata);
+
+  ctrllatch : ireg
+    port map (
+      clr => sysclk(11),
+      ibus => iwctrl,
+      obus => lwcdata);
+  -- ecs tbd
+  
+  wmux : process (sysclk(19))
   begin  -- process
     if rising_edge(sysclk(19)) then
-      if lwppu = '1' then lwdata <= lwpdata;
+      if lwppu = '1' then twdata <= cpword (lwpdata);
       --elsif lwecs = '1' then lwdata <= iwecs;
       elsif lwctl = '1' then
         if lwreg = '1' then
-          lwdata <= iwctrl (59 downto 36) & iwreg (35 downto 0);
-        else lwdata <= iwctrl;
+          twdata <= cpword (lwcdata (59 downto 36) & lwrdata (35 downto 0));
+        else twdata <= cpword (lwcdata);
         end if;
-      elsif lwreg = '1' then lwdata <= iwreg;
-      else lwdata <= (others => '0');
+      elsif lwreg = '1' then twdata <= cpword (lwrdata);
+      else twdata <= twdata;
       end if;
     end if;
-  end process wlatch;
-  twdata <= cpword (lwdata);
+  end process wmux;
   
   -- 32 memory banks, 4k by 60 each
   mbank: for b in 0 to 31 generate
@@ -484,14 +503,14 @@ begin  -- beh
   rdpp4 (17 downto 10) <= prdata (52 downto 45);
   rdpp4 (6 downto 0) <= prdata (59 downto 53);
 
-  -- generate read resume to PP
-  c5full <= rdppud2 and sysclk(9);
-  rresume <= rdppud2 and sysclk(9);
-  iwresume <= lwppu and sysclk (5);
-  wresume <= iwresume;
+  -- generate read resume to PP, after the read data
+  -- the spec says one minor cycle after, but this is ok.
+  c5full <= rdppud2 and sysclk(14);
+  rresume <= rdppud2 and sysclk(14);
   
   -- generate write resume to PP
-  -- TODO
+  iwresume <= lwppu and sysclk (5);
+  wresume <= iwresume;
   
   -- chassis 5 input register (A-E 41,42):
   -- 0..3 W02-904..907, 4 W02-900 5..14 W02-90..99
